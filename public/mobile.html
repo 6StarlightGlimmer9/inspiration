@@ -90,8 +90,7 @@
   .heat-fill { height: 100%; border-radius: 999px; }
   .heat-low { background: linear-gradient(90deg, #FFD9A8, #F7A94A); }
   .heat-mid { background: linear-gradient(90deg, #F7A94A, #F5871F); }
-  .heat-high { background: linear-gradient(90deg, #EF7A12, #D94F00); }
-  .heat-pct { flex: none; width: 30px; text-align: right; font-weight: 600; color: #9A6A2E; }
+  .heat-high { background: linear-gradient(90deg, #E53935, #C62828); }
 
   .brief { margin: 8px 0; font-size: 13px; line-height: 1.6; color: #555; white-space: pre-line; }
   .thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -187,14 +186,16 @@
 
   function parseHeat(value) {
     if (!value) return 0;
-    var number = parseFloat(String(value).replace(/[,，]/g, ''));
-    return String(value).indexOf('万') >= 0 ? number * 10000 : (number || 0);
+    var text = String(value);
+    var number = parseFloat(text.replace(/[,，]/g, ''));
+    return /(万|w)$/i.test(text) ? number * 10000 : (number || 0);
   }
 
   function heatPercentage(value) {
     var amount = parseHeat(value);
     if (amount <= 0 || !isFinite(amount)) return 0;
-    return Math.min(100, Math.max(4, Math.round(Math.sqrt(amount / 15000000) * 100)));
+    if (amount >= 3000000) return 100;
+    return Math.min(99, Math.max(4, Math.round(Math.sqrt(amount / 3000000) * 100)));
   }
 
   function formatDate(value) {
@@ -260,11 +261,10 @@
     var heatHtml = '';
     if (topic.heat) {
       var percentage = heatPercentage(topic.heat);
-      var level = percentage >= 70 ? 'heat-high' : (percentage >= 35 ? 'heat-mid' : 'heat-low');
+      var level = percentage >= 100 ? 'heat-high' : (percentage >= 55 ? 'heat-mid' : 'heat-low');
       heatHtml = '<div class="heat-row">'
         + '<span class="heat-val">' + esc(topic.heat) + '</span>'
         + '<div class="heat-bar"><div class="heat-fill ' + level + '" style="width:' + percentage + '%"></div></div>'
-        + '<span class="heat-pct">' + percentage + '%</span>'
         + '</div>';
     }
 

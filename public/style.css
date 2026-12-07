@@ -558,8 +558,7 @@ body.auth-lock { overflow: hidden; }
 .heat-fill { height: 100%; border-radius: 999px; transition: width .45s cubic-bezier(.22,1,.36,1); }
 .heat-fill.heat-low { background: linear-gradient(90deg, #FFD9A8, #F7A94A); }
 .heat-fill.heat-mid { background: linear-gradient(90deg, #F7A94A, #F5871F); }
-.heat-fill.heat-high { background: linear-gradient(90deg, #EF7A12, #D94F00); }
-.heat-pct { flex: none; width: 30px; text-align: right; color: #9a6a2e; font-weight: 600; font-variant-numeric: tabular-nums; }
+.heat-fill.heat-high { background: linear-gradient(90deg, #E53935, #C62828); }
 
 .card-adaptation {
   font-size: 12px; color: var(--blue); background: var(--blue-bg);

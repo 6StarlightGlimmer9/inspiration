@@ -343,14 +343,16 @@
 
   function parseHeat(value) {
     if (!value) return 0;
-    const number = parseFloat(String(value).replace(/[,，]/g, ''));
-    return String(value).includes('万') ? number * 10000 : (number || 0);
+    const text = String(value);
+    const number = parseFloat(text.replace(/[,，]/g, ''));
+    return /(万|w)$/i.test(text) ? number * 10000 : (number || 0);
   }
 
   function heatPercentage(value) {
     const amount = parseHeat(value);
     if (amount <= 0 || !Number.isFinite(amount)) return 0;
-    return Math.min(100, Math.max(4, Math.round(Math.sqrt(amount / 15000000) * 100)));
+    if (amount >= 3000000) return 100;
+    return Math.min(99, Math.max(4, Math.round(Math.sqrt(amount / 3000000) * 100)));
   }
 
   function fmtClass(format) {
@@ -485,13 +487,12 @@
     let heatHtml = '';
     if (topic.heat) {
       const percentage = heatPercentage(topic.heat);
-      const heatLevel = percentage >= 70 ? 'heat-high' : (percentage >= 35 ? 'heat-mid' : 'heat-low');
+      const heatLevel = percentage >= 100 ? 'heat-high' : (percentage >= 55 ? 'heat-mid' : 'heat-low');
       heatHtml = '<div class="heat-row">'
         + '<span class="heat-label">热度</span>'
         + '<span class="heat-val">' + esc(topic.heat) + '</span>'
         + '<div class="heat-bar" role="progressbar" aria-valuenow="' + percentage + '" aria-valuemin="0" aria-valuemax="100">'
         + '<div class="heat-fill ' + heatLevel + '" style="width:' + percentage + '%"></div></div>'
-        + '<span class="heat-pct">' + percentage + '%</span>'
         + '</div>';
     }
 
