@@ -390,6 +390,7 @@ body.auth-lock { overflow: hidden; }
   cursor: pointer;
   transition: all .15s;
   white-space: nowrap;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 4px;
