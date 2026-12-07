@@ -997,6 +997,10 @@ textarea.field-input { resize: vertical; line-height: 1.6; }
 .card-open-link:hover { background: #E07A10; border-color: #C76600; color: #fff; box-shadow: 0 3px 10px rgba(200,100,0,.22); transform: translateY(-1px); }
 .card-open-link:active { transform: translateY(0); box-shadow: none; }
 .card-open-link:focus-visible { outline: 2px solid rgba(224,122,16,.45); outline-offset: 2px; }
+.card-delete-btn { border-color: rgba(190,55,45,.3); background: rgba(255,248,247,.95); color: #B3261E; font-family: inherit; }
+.card-delete-btn svg { width: 12px; height: 12px; }
+.card-delete-btn:hover { background: #C62828; border-color: #9E1F1F; color: #fff; box-shadow: 0 3px 10px rgba(160,30,30,.2); }
+.card-delete-btn:focus-visible { outline: 2px solid rgba(198,40,40,.45); outline-offset: 2px; }
 
 /* AI 上传助手 */
 .ai-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

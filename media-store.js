@@ -116,6 +116,28 @@ export async function readMedia(env, key, offset = 0, length) {
   return { meta, bytes: output.subarray(0, cursor), total, start, end };
 }
 
+export function mediaKeyFromUrl(url) {
+  const match = String(url || '').match(/\/api\/images\/([^?#"']+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
+export async function deleteMedia(env, keys) {
+  if (!env.DB) throw new Error('D1 数据库尚未绑定');
+  const list = [...new Set((keys || []).filter(Boolean).map(key => cleanKey(key)))];
+  if (list.length === 0) return 0;
+  const statements = [];
+  list.forEach(key => {
+    statements.push(env.DB.prepare('DELETE FROM media_chunks WHERE key = ?').bind(key));
+    statements.push(env.DB.prepare('DELETE FROM media_files WHERE key = ?').bind(key));
+  });
+  await env.DB.batch(statements);
+  return list.length;
+}
+
+function cleanKey(key) {
+  return String(key).trim().slice(0, 300);
+}
+
 export function parseRange(header) {
   const match = String(header || '').match(/^bytes=(\d+)-(\d*)$/);
   if (!match) return null;

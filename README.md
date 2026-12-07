@@ -6,6 +6,7 @@
 
 - 多平台来源：上传时可选择抖音、快手、小红书、B站或微信视频号；首页统计、标签、筛选、手机版和 CSV 导出均按平台区分。
 - 公开上传：任何访问者都可以手动新增热点。
+- 删除管理：卡片链接旁可删除单条热点，日期栏可一键删除当天全部热点，操作前会二次确认。
 - AI 分析：粘贴视频链接后，点击「AI 分析视频链接」自动填写整张表单。
 - 图片上传：支持 JPG / PNG / WEBP / GIF，多张上传，单张最大 10 MB；支持点击选择、拖拽和 Ctrl / ⌘ + V 粘贴截图。
 - 自动缩略图：上传时自动生成 WebP 缩略图，首页卡片加载缩略图，点击查看原图。
@@ -91,6 +92,7 @@ npx wrangler pages deploy public --project-name=peacekeeper-hotspots
 
 - `GET /api/topics`：读取全部热点。
 - `POST /api/topics`：发布新热点，`source` 取值为 `douyin`、`kuaishou`、`xiaohongshu`、`bilibili`、`wechat_channels`。旧数据中的 `hot`、`video` 会兼容映射到 `douyin`。
+- `DELETE /api/topics`：删除热点，JSON 体传 `{ "id": "热点ID" }` 删除单条，或传 `{ "date": "YYYY-MM-DD" }` 删除当天全部；同时清理对应图片。
 - `POST /api/images`：上传图片到 D1，并自动生成缩略图。
 - `GET /api/images/:key`：读取图片或缩略图。
 - `POST /api/videos`：已关闭，返回 410，请改用视频链接。

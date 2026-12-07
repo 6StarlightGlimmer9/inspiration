@@ -1,3 +1,5 @@
+import { mediaKeyFromUrl, deleteMedia } from '../../../media-store.js';
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -229,6 +231,60 @@ export async function onRequestPost({ request, env }) {
     return json({ topic }, 201);
   } catch (error) {
     return fail('发布热点失败：' + (error && error.message ? error.message : '未知错误'), 500);
+  }
+}
+
+function collectMediaKeys(rows) {
+  const keys = [];
+  rows.forEach(row => {
+    parseJsonArray(row.images_json).forEach(image => {
+      if (!image) return;
+      if (image.url) keys.push(mediaKeyFromUrl(image.url));
+      if (image.thumbUrl) keys.push(mediaKeyFromUrl(image.thumbUrl));
+    });
+  });
+  return keys;
+}
+
+export async function onRequestDelete({ request, env }) {
+  if (!env.DB) return fail('D1 数据库尚未绑定', 500);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return fail('请求体必须是 JSON', 400);
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return fail('请求体格式不正确', 400);
+  }
+
+  const id = cleanString(body.id, 120);
+  const date = cleanString(body.date, 10);
+  if (!id && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return fail('请提供热点 id 或有效日期', 400);
+  }
+
+  try {
+    const statement = id
+      ? env.DB.prepare('SELECT id, images_json FROM topics WHERE id = ?').bind(id)
+      : env.DB.prepare('SELECT id, images_json FROM topics WHERE date = ?').bind(date);
+    const result = await statement.all();
+    const rows = result.results || [];
+    if (rows.length === 0) return fail('没有找到要删除的热点', 404);
+
+    await env.DB.batch(rows.map(row =>
+      env.DB.prepare('DELETE FROM topics WHERE id = ?').bind(row.id)
+    ));
+    try {
+      await deleteMedia(env, collectMediaKeys(rows));
+    } catch (mediaError) {
+      // 图片清理失败不影响热点删除结果
+    }
+
+    return json({ deleted: rows.length, ids: rows.map(row => row.id) });
+  } catch (error) {
+    return fail('删除失败：' + (error && error.message ? error.message : '未知错误'), 500);
   }
 }
 

@@ -25,6 +25,7 @@
     vid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
     link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m-9 0l1 14h8l1-14"/></svg>',
   };
 
   const $ = id => document.getElementById(id);
@@ -555,6 +556,7 @@
       }
       return '<a href="' + esc(link.url) + '" target="_blank" rel="noopener">' + SVG.link + ' ' + link.label + '</a>';
     }).join('');
+    const deleteHtml = '<button class="card-open-link card-delete-btn" type="button" data-delete-id="' + esc(topic.id) + '" title="删除此热点">' + SVG.trash + ' 删除</button>';
 
     const refData = topic.refData ? '<span>' + esc(topic.refData) + '</span>' : '';
     card.innerHTML =
@@ -564,9 +566,10 @@
         '<div class="card-tags">' + tags + '</div>' +
         recommendationHtml + heatHtml + adaptationHtml + briefHtml + topicImageHtml + priorityHtml +
       '</div>' +
-      '<div class="card-footer"><span>' + esc(topic.dateLabel || topic.date) + ' ' + refData + '</span><span class="footer-links">' + linksHtml + '</span></div>';
+      '<div class="card-footer"><span>' + esc(topic.dateLabel || topic.date) + ' ' + refData + '</span><span class="footer-links">' + linksHtml + deleteHtml + '</span></div>';
 
     card.querySelector('.card-title').addEventListener('click', () => copyText(topic.topicName));
+    card.querySelector('.card-delete-btn').addEventListener('click', () => deleteSingleTopic(topic));
 
     const expandBtn = card.querySelector('.expand-btn');
     if (expandBtn) {
@@ -619,6 +622,7 @@
           '<div class="date-title">' + formatDateLabel(date) + '</div>' +
           '<div class="date-count">' + topics.length + ' 条热点</div>' +
           '<div class="date-actions">' +
+            '<button class="danger-btn date-delete" type="button" data-date="' + esc(date) + '" title="删除当天全部热点">' + SVG.trash + ' 删除当天</button>' +
             '<button class="date-report-link date-report-export" type="button">导出当日报告 →</button>' +
           '</div>' +
         '</div>' +
@@ -627,6 +631,7 @@
       const grid = section.querySelector('.topic-grid');
       topics.forEach(topic => grid.appendChild(buildCard(topic, cardIndex++)));
       section.querySelector('.date-report-export').addEventListener('click', () => exportFilteredReport(topics, date));
+      section.querySelector('.date-delete').addEventListener('click', () => deleteDateTopics(date));
       listEl.appendChild(section);
     }
   }
@@ -684,6 +689,50 @@
     }
     downloadCsv(topics.map(topicToCsvRow), '和平精英热点报告_' + date + '.csv');
     showToast('已导出 ' + topics.length + ' 条热点报告');
+  }
+
+  async function requestDelete(payload) {
+    const response = await fetch('/api/topics', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error(await readErrorMessage(response));
+    const result = await parseJson(response);
+    return Number(result.deleted) || 0;
+  }
+
+  function applyDeleted(ids, dateToClear) {
+    const removed = new Set(ids.map(id => String(id)));
+    DATA.topics = DATA.topics.filter(topic => !removed.has(String(topic.id)));
+    DATA.totalTopics = DATA.topics.length;
+    if (dateToClear && selDate === dateToClear) selDate = '';
+    renderAll();
+  }
+
+  async function deleteSingleTopic(topic) {
+    if (!window.confirm('确定删除热点「' + topic.topicName + '」吗？此操作不可恢复。')) return;
+    try {
+      const count = await requestDelete({ id: topic.id });
+      if (!count) throw new Error('没有找到要删除的热点');
+      applyDeleted([topic.id]);
+      showToast('已删除热点：' + topic.topicName);
+    } catch (error) {
+      showToast(error.message || '删除失败，请稍后重试');
+    }
+  }
+
+  async function deleteDateTopics(date) {
+    const ids = DATA.topics.filter(topic => topic.date === date).map(topic => topic.id);
+    if (ids.length === 0) return;
+    if (!window.confirm('确定删除 ' + formatDateLabel(date) + ' 的全部 ' + ids.length + ' 条热点吗？此操作不可恢复。')) return;
+    try {
+      await requestDelete({ date });
+      applyDeleted(ids, date);
+      showToast('已删除 ' + ids.length + ' 条热点');
+    } catch (error) {
+      showToast(error.message || '删除失败，请稍后重试');
+    }
   }
 
   function clearErrors() {
@@ -1063,9 +1112,6 @@
   $('emptyUploadBtn').addEventListener('click', openUploadOverlay);
   $('uploadCancel').addEventListener('click', closeUploadOverlay);
   $('uploadClose').addEventListener('click', closeUploadOverlay);
-  $('uploadOverlay').addEventListener('click', event => {
-    if (event.target === $('uploadOverlay')) closeUploadOverlay();
-  });
   $('uploadForm').addEventListener('submit', handleUploadSubmit);
   $('aiGenerateBtn').addEventListener('click', generateAiSuggestions);
 
