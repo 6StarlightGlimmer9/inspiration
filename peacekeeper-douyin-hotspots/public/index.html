@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>和平精英 · 抖音热点内容分析</title>
+<meta name="description" content="和平精英抖音热点内容分析平台，汇聚玩家手动上传的热点话题、热度趋势、内容方向与创作建议。人人可上传，一站式热点内容共创库。">
+<meta name="keywords" content="和平精英,抖音热点,内容分析,热点上传,选题库,创作方向">
+<meta name="theme-color" content="#F5871F">
+<meta property="og:type" content="website">
+<meta property="og:title" content="和平精英 · 抖音热点内容分析">
+<meta property="og:description" content="人人可上传的和平精英抖音热点共创库，发现热点、分享灵感、沉淀内容方向。">
+<meta property="og:site_name" content="和平精英抖音热点内容分析">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="app-mode">
+
+<div class="app-shell" id="appShell">
+
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-brand">
+      <svg viewBox="0 0 24 24" fill="white"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+      GAME FOR PEACE · DOUYIN HOTSPOT HUB
+    </div>
+    <h1>和平精英 · 抖音热点内容分析</h1>
+    <p class="header-desc">人人可上传的抖音热点共创库 —— 发现热点、分享灵感、沉淀内容方向</p>
+  </div>
+</header>
+
+<div class="stats-bar">
+  <div class="stats-inner">
+    <div class="stat-item"><div class="stat-num" id="sTotal">0</div><div class="stat-label">热点总数</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><div class="stat-num" id="sDays">0</div><div class="stat-label">覆盖天数</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><div class="stat-num" id="sXhs">0</div><div class="stat-label">抖音热榜</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><div class="stat-num" id="sDy">0</div><div class="stat-label">抖音视频</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><div class="stat-num" id="sTop">0</div><div class="stat-label">TOP 热点</div></div>
+    <div class="stat-item" style="margin-left:auto">
+      <div class="stat-num" id="sUpdate" style="font-size:14px;color:var(--text2)">—</div>
+      <div class="stat-label">最近更新</div>
+    </div>
+  </div>
+</div>
+
+<div class="main-wrap">
+  <div class="toolbar" id="toolbar">
+    <div class="tab-group" id="tabGroup"></div>
+    <div class="search-box">
+      <svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="searchInput" placeholder="搜索热点话题、内容类型、关键词..." aria-label="搜索热点">
+      <span class="kh">/</span>
+    </div>
+    <div class="toolbar-right">
+      <select class="date-select" id="dateSelect" aria-label="按日期筛选"><option value="">全部日期</option></select>
+      <button class="tb-btn" id="exportBtn" title="导出当前筛选为 CSV">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出
+      </button>
+      <button class="tb-btn upload-btn" id="uploadBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        上传热点
+      </button>
+    </div>
+  </div>
+
+  <div class="filter-bar" id="filterRow"><span class="filter-label">内容类型</span></div>
+
+  <div class="results-bar" id="resultsBar" style="display:none">
+    <span>找到 <span class="results-count" id="resultsCount">0</span> 条热点</span>
+    <button class="clear-filters" id="clearFilters">清除筛选</button>
+  </div>
+
+  <div class="loading-state" id="loadingState">
+    <div class="spinner"></div>
+    <span>正在加载热点数据...</span>
+  </div>
+
+  <div id="topicList"></div>
+
+  <div class="empty-state" id="emptyState" style="display:none">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+    <h3>还没有热点</h3>
+    <p>成为上传者，分享你发现的和平精英抖音热点</p>
+    <button class="empty-upload" id="emptyUploadBtn">上传热点</button>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <span class="brand">和平精英 · 抖音热点内容分析</span><br>
+  Powered by CodeBuddy · Hotspot Analytics · 人人可上传
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<!-- 上传热点弹窗 -->
+<div class="upload-overlay" id="uploadOverlay">
+  <div class="upload-dialog" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+    <div class="upload-dialog-head">
+      <h3 id="uploadTitle">上传热点</h3>
+      <button class="upload-dialog-close" id="uploadClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <p class="upload-dialog-desc">填写下方信息，与所有人分享你发现的抖音热点。带 <span class="req">*</span> 为必填项。</p>
+
+    <form id="uploadForm" class="upload-form" novalidate>
+      <div class="form-grid">
+        <label class="field full">
+          <span class="field-label">热点话题 <span class="req">*</span></span>
+          <input class="field-input" name="topicName" id="fTopicName" type="text" maxlength="120" placeholder="输入你发现的和平精英抖音热点话题" required>
+          <span class="field-error" data-for="topicName"></span>
+        </label>
+
+        <div class="field full ai-row">
+          <button type="button" class="ai-btn" id="aiGenerateBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
+            AI 分析视频链接
+          </button>
+          <span class="ai-hint" id="aiHint">粘贴视频链接后点击 AI，自动分析并填写整张表单</span>
+        </div>
+
+        <label class="field full">
+          <span class="field-label">视频链接</span>
+          <input class="field-input" name="videoUrl" id="fVideoUrl" type="url" maxlength="500" placeholder="粘贴抖音视频链接，点击上方 AI 自动分析">
+          <span class="field-error" data-for="videoUrl"></span>
+        </label>
+
+        <label class="field">
+          <span class="field-label">来源平台 <span class="req">*</span></span>
+          <select class="field-input" name="source" id="fSource">
+            <option value="hot">抖音热榜</option>
+            <option value="video">抖音视频</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">笔记形式</span>
+          <select class="field-input" name="noteFormat" id="fNoteFormat">
+            <option value="视频">视频</option>
+            <option value="图文">图文</option>
+            <option value="图文/视频皆可">图文/视频皆可</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">日期</span>
+          <input class="field-input" name="date" id="fDate" type="date">
+        </label>
+
+        <label class="field">
+          <span class="field-label">热度</span>
+          <input class="field-input" name="heat" id="fHeat" type="text" maxlength="30" placeholder="选填，如 120万">
+        </label>
+
+        <label class="field full">
+          <span class="field-label">内容类型（可多选）</span>
+          <div class="tag-picker" id="tagPicker"></div>
+        </label>
+
+        <label class="field full">
+          <span class="field-label">推荐星级</span>
+          <div class="star-picker" id="starPicker">
+            <button type="button" class="star-btn" data-star="1">★</button>
+            <button type="button" class="star-btn" data-star="2">★</button>
+            <button type="button" class="star-btn" data-star="3">★</button>
+            <button type="button" class="star-btn" data-star="4">★</button>
+            <button type="button" class="star-btn" data-star="5">★</button>
+            <span class="star-hint" id="starHint">未设置</span>
+          </div>
+        </label>
+
+        <label class="field full">
+          <span class="field-label">内容简述 / 方向拆解</span>
+          <textarea class="field-input" name="contentBrief" id="fBrief" rows="4" maxlength="2000" placeholder="每行一个方向，例如：&#10;攻略向：新赛季物资刷新点拆解&#10;实机向：更新前后对比"></textarea>
+        </label>
+
+        <label class="field full">
+          <span class="field-label">改编建议</span>
+          <textarea class="field-input" name="adaptation" id="fAdaptation" rows="2" maxlength="500" placeholder="选填，这条热点适合怎么加工"></textarea>
+        </label>
+
+        <label class="field full">
+          <span class="field-label">视频文件（可多段，自动上传）</span>
+          <div class="image-drop" id="videoDrop">
+            <input type="file" id="fVideos" accept="video/*" multiple hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 16 12 10 15 10 9"/></svg>
+            <div class="drop-text">点击选择视频，或拖拽到此处</div>
+            <div class="drop-hint">支持 MP4 / WEBM / MOV 等常见格式</div>
+          </div>
+          <div class="video-preview" id="videoPreview"></div>
+        </label>
+
+        <label class="field full">
+          <span class="field-label">参考链接（每行一个）</span>
+          <textarea class="field-input" name="refLinks" id="fRefLinks" rows="2" maxlength="1000" placeholder="抖音搜索页、话题页等（选填）"></textarea>
+        </label>
+
+        <label class="field full">
+          <span class="field-label">热点图片（可多张，自动上传）</span>
+          <div class="image-drop" id="imageDrop">
+            <input type="file" id="fImages" accept="image/*" multiple hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            <div class="drop-text">点击选择图片，或拖拽到此处</div>
+            <div class="drop-hint">支持 JPG / PNG / WEBP / GIF</div>
+          </div>
+          <div class="image-preview" id="imagePreview"></div>
+        </label>
+      </div>
+
+      <div class="upload-progress" id="uploadProgress" style="display:none">
+        <div class="spinner"></div>
+        <span id="uploadStatus">正在上传...</span>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" class="btn-ghost" id="uploadCancel">取消</button>
+        <button type="submit" class="btn-primary" id="uploadSubmit">发布热点</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 图片灯箱 -->
+<div class="image-lightbox" id="imageLightbox">
+  <div class="image-lightbox-dialog">
+    <div class="image-lightbox-stage">
+      <button class="image-lightbox-nav prev" id="imageLightboxPrev" type="button" aria-label="上一张">‹</button>
+      <img class="image-lightbox-img" id="imageLightboxImg" alt="热点预览大图">
+      <button class="image-lightbox-nav next" id="imageLightboxNext" type="button" aria-label="下一张">›</button>
+    </div>
+    <button class="image-lightbox-close" id="imageLightboxClose" type="button" aria-label="关闭预览">×</button>
+    <div class="image-lightbox-counter" id="imageLightboxCounter">1 / 1</div>
+  </div>
+</div>
+
+<script src="/data.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
