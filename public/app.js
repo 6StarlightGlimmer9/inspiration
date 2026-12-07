@@ -102,8 +102,9 @@
 
   function extractUrls(text) {
     const raw = String(text || '');
-    const matches = raw.match(/https?:\/\/[^\s<>"'，,]+/g) || [];
-    return [...new Set(matches.map(validHttpUrl).filter(Boolean))];
+    const matches = raw.match(/(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[^\s<>"'，,。；、！!]*)?/gi) || [];
+    const normalized = matches.map(item => /^https?:\/\//i.test(item) ? item : 'https://' + item);
+    return [...new Set(normalized.map(validHttpUrl).filter(Boolean))];
   }
 
   function firstUrl(text) {
@@ -408,14 +409,6 @@
       seen.add(topic.videoUrl);
       links.push({ url: topic.videoUrl, label: '打开链接', video: true });
     }
-    getUniqueTopicLinks(topic).forEach(url => {
-      if (seen.has(url)) return;
-      seen.add(url);
-      let label = '参考';
-      if (/douyin\.com\/search/i.test(url)) label = '热点搜索';
-      else if (/(douyin\.com|kuaishou\.com|xiaohongshu\.com|xhslink\.com|bilibili\.com|b23\.tv|weixin\.qq\.com)/i.test(url)) label = '查看内容';
-      links.push({ url, label, video: false });
-    });
     return links.slice(0, 3);
   }
 
@@ -529,6 +522,16 @@
       if (collapsed) briefHtml += '<button class="expand-btn" data-target="' + briefId + '">展开 ' + points.length + ' 条方向</button>';
     }
 
+    const refLinks = getUniqueTopicLinks(topic);
+    const refLinksHtml = refLinks.length
+      ? '<div class="card-ref-links"><div class="card-ref-title">参考链接</div><div class="card-ref-list">' +
+        refLinks.map(url => {
+          const label = url.length > 80 ? url.slice(0, 77) + '...' : url;
+          return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + SVG.link + ' <span>' + esc(label) + '</span></a>';
+        }).join('') +
+        '</div></div>'
+      : '';
+
     const cardLinks = getCardLinks(topic);
     const linksHtml = cardLinks.map(link => {
       if (link.video) {
@@ -544,7 +547,7 @@
       '<div class="card-body">' +
         '<div class="card-top"><div class="card-title" title="点击复制热点话题">' + esc(topic.topicName) + '</div>' + badge + '</div>' +
         '<div class="card-tags">' + tags + '</div>' +
-        recommendationHtml + heatHtml + adaptationHtml + briefHtml + topicImageHtml + priorityHtml +
+        recommendationHtml + heatHtml + adaptationHtml + briefHtml + refLinksHtml + topicImageHtml + priorityHtml +
       '</div>' +
       '<div class="card-footer"><span>' + esc(topic.dateLabel || topic.date) + ' ' + refData + '</span><span class="footer-links">' + linksHtml + deleteHtml + '</span></div>';
 
