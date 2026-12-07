@@ -393,11 +393,11 @@
     topic.videoFiles.forEach(video => {
       if (!video.url || seen.has(video.url)) return;
       seen.add(video.url);
-      links.push({ url: video.url, label: '播放上传视频', video: true });
+      links.push({ url: video.url, label: '打开链接', video: true });
     });
     if (topic.videoUrl && !seen.has(topic.videoUrl)) {
       seen.add(topic.videoUrl);
-      links.push({ url: topic.videoUrl, label: '观看视频', video: true });
+      links.push({ url: topic.videoUrl, label: '打开链接', video: true });
     }
     getUniqueTopicLinks(topic).forEach(url => {
       if (seen.has(url)) return;
@@ -527,7 +527,7 @@
     const cardLinks = getCardLinks(topic);
     const linksHtml = cardLinks.map(link => {
       if (link.video) {
-        return '<a class="card-video-link" href="' + esc(link.url) + '" target="_blank" rel="noopener">' + SVG.play + ' ' + link.label + '</a>';
+        return '<a class="card-open-link" href="' + esc(link.url) + '" target="_blank" rel="noopener">' + SVG.link + ' ' + link.label + '</a>';
       }
       return '<a href="' + esc(link.url) + '" target="_blank" rel="noopener">' + SVG.link + ' ' + link.label + '</a>';
     }).join('');

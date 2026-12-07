@@ -984,10 +984,12 @@ textarea.field-input { resize: vertical; line-height: 1.6; }
 .btn-primary:hover { filter: brightness(1.05); }
 .btn-primary:disabled { opacity: .6; cursor: not-allowed; }
 
-/* 视频链接按钮（卡片） */
-.card-video-link { color: #fff; background: linear-gradient(135deg, #C76600, #E87813); padding: 4px 12px; border-radius: 7px; text-decoration: none; font-size: 13px; font-weight: 700; line-height: 1.2; letter-spacing: .2px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 1px 3px rgba(150,70,0,.22); text-shadow: 0 1px 1px rgba(90,40,0,.25); }
-.card-video-link:hover { background: linear-gradient(135deg, #B85C00, #D96A00); }
-.card-video-link svg { width: 14px; height: 14px; flex: none; }
+/* 打开链接按钮（卡片） */
+.card-open-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid rgba(224,122,16,.38); border-radius: 8px; background: rgba(255,250,243,.95); color: #A85300; font-size: 12px; font-weight: 700; line-height: 1.2; letter-spacing: .2px; text-decoration: none; white-space: nowrap; transition: background .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.card-open-link svg { width: 13px; height: 13px; flex: none; }
+.card-open-link:hover { background: #E07A10; border-color: #C76600; color: #fff; box-shadow: 0 3px 10px rgba(200,100,0,.22); transform: translateY(-1px); }
+.card-open-link:active { transform: translateY(0); box-shadow: none; }
+.card-open-link:focus-visible { outline: 2px solid rgba(224,122,16,.45); outline-offset: 2px; }
 
 /* AI 上传助手 */
 .ai-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
