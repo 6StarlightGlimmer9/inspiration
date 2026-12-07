@@ -3,7 +3,6 @@
 
   const FIXED_CATS = ['赛季前瞻', '版本解析', '武器测评', '战术攻略', '皮肤外观', '赛事高光', '搞笑整活', '真人实况'];
   const MAX_IMAGES = 10;
-  const MAX_VIDEOS = 5;
   const SVG = {
     img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
     vid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
@@ -25,8 +24,6 @@
   let selectedStar = 0;
   let selectedFiles = [];
   let previewUrls = [];
-  let selectedVideoFiles = [];
-  let videoPreviewUrls = [];
 
   let lightboxImages = [];
   let lightboxIndex = 0;
@@ -128,6 +125,7 @@
       .map((image, imageIndex) => ({
         id: String(image.id || 'img-' + imageIndex + '-' + (data.id || 'topic')),
         url: String(image.url),
+        thumbUrl: String(image.thumbUrl || ''),
       })) : [];
     const refLinks = Array.isArray(data.refLinks) ? data.refLinks.map(normalizeRefLink).filter(Boolean) : [];
     const authorTags = Array.isArray(data.authorTags) ? data.authorTags.map(tag => String(tag)).filter(Boolean) : [];
@@ -349,6 +347,12 @@
     return String(value).includes('万') ? number * 10000 : (number || 0);
   }
 
+  function heatPercentage(value) {
+    const amount = parseHeat(value);
+    if (amount <= 0 || !Number.isFinite(amount)) return 0;
+    return Math.min(100, Math.max(4, Math.round(Math.sqrt(amount / 15000000) * 100)));
+  }
+
   function fmtClass(format) {
     const text = String(format || '').toLowerCase();
     if (text.includes('图文') && !text.includes('视频')) return 'format-img';
@@ -480,8 +484,15 @@
 
     let heatHtml = '';
     if (topic.heat) {
-      const percentage = Math.min(Math.round((parseHeat(topic.heat) / 15000000) * 100), 100);
-      heatHtml = '<div class="heat-row"><span class="heat-val">' + esc(topic.heat) + '</span><div class="heat-bar"><div class="heat-fill" style="width:' + percentage + '%"></div></div></div>';
+      const percentage = heatPercentage(topic.heat);
+      const heatLevel = percentage >= 70 ? 'heat-high' : (percentage >= 35 ? 'heat-mid' : 'heat-low');
+      heatHtml = '<div class="heat-row">'
+        + '<span class="heat-label">热度</span>'
+        + '<span class="heat-val">' + esc(topic.heat) + '</span>'
+        + '<div class="heat-bar" role="progressbar" aria-valuenow="' + percentage + '" aria-valuemin="0" aria-valuemax="100">'
+        + '<div class="heat-fill ' + heatLevel + '" style="width:' + percentage + '%"></div></div>'
+        + '<span class="heat-pct">' + percentage + '%</span>'
+        + '</div>';
     }
 
     const adaptationHtml = topic.adaptation ? '<div class="card-adaptation">' + esc(topic.adaptation) + '</div>' : '';
@@ -493,7 +504,7 @@
       const thumbs = topicImages.slice(0, 4).map((image, imageIndex) =>
         '<div class="topic-image-item">' +
           '<button class="topic-image-thumb" type="button" data-image-index="' + imageIndex + '" title="点击查看大图">' +
-            '<img src="' + esc(image.url) + '" alt="热点图片">' +
+            '<img src="' + esc(image.thumbUrl || image.url) + '" alt="热点图片" loading="lazy" decoding="async">' +
           '</button>' +
         '</div>'
       ).join('');
@@ -730,61 +741,15 @@
     else if (added > 0) showToast('已选择 ' + added + ' 张图片');
   }
 
-  function renderVideoPreview() {
-    const preview = $('videoPreview');
-    videoPreviewUrls.forEach(url => URL.revokeObjectURL(url));
-    videoPreviewUrls = [];
-    preview.innerHTML = '';
-
-    selectedVideoFiles.forEach((file, index) => {
-      const url = URL.createObjectURL(file);
-      videoPreviewUrls.push(url);
-      const item = document.createElement('div');
-      item.className = 'video-preview-item';
-      item.innerHTML =
-        '<video src="' + esc(url) + '" controls muted playsinline></video>' +
-        '<button class="preview-remove" type="button" aria-label="移除视频">×</button>';
-      item.querySelector('.preview-remove').addEventListener('click', () => {
-        selectedVideoFiles.splice(index, 1);
-        renderVideoPreview();
-      });
-      preview.appendChild(item);
-    });
-  }
-
-  function addVideoFiles(files) {
-    const errors = [];
-    let added = 0;
-
-    Array.from(files || []).forEach(file => {
-      if (!String(file.type || '').startsWith('video/')) {
-        errors.push('只能上传视频文件');
-        return;
-      }
-      if (selectedVideoFiles.length >= MAX_VIDEOS) {
-        errors.push('最多上传 ' + MAX_VIDEOS + ' 段视频');
-        return;
-      }
-      selectedVideoFiles.push(file);
-      added++;
-    });
-
-    renderVideoPreview();
-    if (errors.length) showToast(errors[0]);
-    else if (added > 0) showToast('已选择 ' + added + ' 段视频');
-  }
-
   function resetUploadForm() {
     $('uploadForm').reset();
     selectedTags.clear();
     selectedStar = 0;
     selectedFiles = [];
-    selectedVideoFiles = [];
     clearErrors();
     renderTagPicker();
     renderStarPicker();
     renderImagePreview();
-    renderVideoPreview();
     $('aiHint').textContent = '粘贴视频链接后点击 AI，自动分析并填写整张表单';
   }
 
@@ -806,7 +771,6 @@
     $('uploadCancel').disabled = submitting;
     $('uploadClose').disabled = submitting;
     $('fImages').disabled = submitting;
-    $('fVideos').disabled = submitting;
     $('aiGenerateBtn').disabled = submitting;
     $('uploadSubmit').textContent = submitting ? '发布中...' : '发布热点';
   }
@@ -918,14 +882,45 @@
       videoUrl,
       refLinks: extractUrls($('fRefLinks').value),
       images: [],
-      videoFiles: [],
     };
+  }
+
+  function createThumbnail(file, maxSize = 480, quality = 0.72) {
+    return new Promise(resolve => {
+      const objectUrl = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        try {
+          const scale = Math.min(1, maxSize / Math.max(image.width || 1, image.height || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round((image.width || 1) * scale));
+          canvas.height = Math.max(1, Math.round((image.height || 1) * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(blob => resolve(blob || null), 'image/webp', quality);
+        } catch (error) {
+          resolve(null);
+        }
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(null);
+      };
+      image.src = objectUrl;
+    });
   }
 
   async function uploadImages(files) {
     if (!files || files.length === 0) return [];
     const formData = new FormData();
+    const thumbs = await Promise.all(files.map(file => createThumbnail(file)));
     files.forEach(file => formData.append('images', file, file.name));
+    if (thumbs.every(Boolean)) {
+      thumbs.forEach((thumb, index) => formData.append('thumbs', thumb, 'thumb-' + index + '.webp'));
+    }
 
     const response = await fetch('/api/images', { method: 'POST', body: formData });
     if (!response.ok) throw new Error(await readErrorMessage(response));
@@ -934,22 +929,8 @@
     return payload.images.map(image => ({
       id: String(image.id || ''),
       url: String(image.url || ''),
+      thumbUrl: String(image.thumbUrl || ''),
     })).filter(image => image.url);
-  }
-
-  async function uploadVideos(files) {
-    if (!files || files.length === 0) return [];
-    const formData = new FormData();
-    files.forEach(file => formData.append('videos', file, file.name));
-
-    const response = await fetch('/api/videos', { method: 'POST', body: formData });
-    if (!response.ok) throw new Error(await readErrorMessage(response));
-    const payload = await parseJson(response);
-    if (!Array.isArray(payload.videos)) throw new Error('视频上传接口格式错误');
-    return payload.videos.map(video => ({
-      id: String(video.id || ''),
-      url: String(video.url || ''),
-    })).filter(video => video.url);
   }
 
   async function postTopic(payload) {
@@ -973,10 +954,6 @@
       if (selectedFiles.length > 0) {
         showUploadProgress('正在上传 ' + selectedFiles.length + ' 张图片...');
         payload.images = await uploadImages(selectedFiles);
-      }
-      if (selectedVideoFiles.length > 0) {
-        showUploadProgress('正在上传 ' + selectedVideoFiles.length + ' 段视频...');
-        payload.videoFiles = await uploadVideos(selectedVideoFiles);
       }
 
       showUploadProgress('正在发布热点...');
@@ -1064,21 +1041,6 @@
     event.target.value = '';
   });
 
-  $('videoDrop').addEventListener('click', () => $('fVideos').click());
-  $('videoDrop').addEventListener('dragover', event => {
-    event.preventDefault();
-    $('videoDrop').classList.add('dragover');
-  });
-  $('videoDrop').addEventListener('dragleave', () => $('videoDrop').classList.remove('dragover'));
-  $('videoDrop').addEventListener('drop', event => {
-    event.preventDefault();
-    $('videoDrop').classList.remove('dragover');
-    addVideoFiles(event.dataTransfer.files);
-  });
-  $('fVideos').addEventListener('change', event => {
-    addVideoFiles(event.target.files);
-    event.target.value = '';
-  });
 
   $('imageLightboxPrev').addEventListener('click', () => shiftImageLightbox(-1));
   $('imageLightboxNext').addEventListener('click', () => shiftImageLightbox(1));
@@ -1145,7 +1107,6 @@
   renderTagPicker();
   renderStarPicker();
   renderImagePreview();
-  renderVideoPreview();
   $('fDate').value = todayString();
   loadData();
 })();

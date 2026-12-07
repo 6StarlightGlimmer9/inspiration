@@ -37,7 +37,7 @@ export function base64ToBytes(base64) {
 }
 
 export function makeKey(kind, ext) {
-  const prefix = kind === 'image' ? 'img' : 'vid';
+  const prefix = kind === 'image_thumb' ? 'thumb' : (kind === 'image' ? 'img' : 'vid');
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   return prefix + '-' + day + '-' + crypto.randomUUID() + '.' + ext;
 }

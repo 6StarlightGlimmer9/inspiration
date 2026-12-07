@@ -14,7 +14,7 @@ export async function onRequestGet({ params, env }) {
 
   try {
     const media = await readMedia(env, key);
-    if (!media || media.meta.kind !== 'image') return fail('图片不存在', 404);
+    if (!media || !['image', 'image_thumb'].includes(media.meta.kind)) return fail('图片不存在', 404);
 
     const headers = new Headers();
     headers.set('Content-Type', media.meta.mime || 'application/octet-stream');

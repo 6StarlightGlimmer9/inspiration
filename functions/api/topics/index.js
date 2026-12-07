@@ -70,7 +70,11 @@ function rowToTopic(row) {
     refLinks: parseJsonArray(row.ref_links_json).map(link => String(link)).filter(Boolean),
     images: parseJsonArray(row.images_json)
       .filter(image => image && image.url)
-      .map(image => ({ id: String(image.id || ''), url: String(image.url) })),
+      .map(image => ({
+        id: String(image.id || ''),
+        url: String(image.url),
+        thumbUrl: String(image.thumbUrl || ''),
+      })),
     videoFiles: parseJsonArray(row.video_files_json)
       .filter(video => video && video.url)
       .map(video => ({ id: String(video.id || ''), url: String(video.url) })),
@@ -140,6 +144,7 @@ export async function onRequestPost({ request, env }) {
     ? body.images.slice(0, 10).map(image => ({
         id: cleanString(image && image.id, 80),
         url: cleanString(image && image.url, 500),
+        thumbUrl: cleanString(image && image.thumbUrl, 500),
       })).filter(image => image.url)
     : [];
   const videoFiles = Array.isArray(body.videoFiles)

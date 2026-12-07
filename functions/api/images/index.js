@@ -20,9 +20,12 @@ export async function onRequestPost({ request, env }) {
   if (files.length === 0) return fail('请选择要上传的图片', 400);
   if (files.length > MAX_FILES) return fail('单次最多上传 ' + MAX_FILES + ' 张图片', 400);
 
+  const thumbFiles = formData.getAll('thumbs');
+  const useThumbs = thumbFiles.length === files.length;
   const images = [];
 
-  for (const file of files) {
+  for (let i = 0; i < files.length; i += 1) {
+    const file = files[i];
     const ext = ALLOWED_TYPES[file.type];
     if (!ext) return fail('仅支持 JPG / PNG / WEBP / GIF 图片', 400);
 
@@ -36,10 +39,34 @@ export async function onRequestPost({ request, env }) {
       return fail('图片写入失败：' + (error && error.message ? error.message : '未知错误'), 500);
     }
 
+    const url = '/api/images/' + encodeURIComponent(key);
+    let thumbUrl = url;
+    const thumbFile = useThumbs ? thumbFiles[i] : null;
+
+    if (thumbFile && typeof thumbFile.arrayBuffer === 'function' && thumbFile.size > 0) {
+      const thumbBytes = new Uint8Array(await thumbFile.arrayBuffer());
+      if (thumbBytes.length > 0 && thumbBytes.length <= MAX_FILE_BYTES) {
+        const thumbKey = makeKey('image_thumb', 'webp');
+        try {
+          await saveMedia(env, {
+            key: thumbKey,
+            kind: 'image_thumb',
+            mime: thumbFile.type || 'image/webp',
+            name: 'thumbnail',
+            bytes: thumbBytes,
+          });
+          thumbUrl = '/api/images/' + encodeURIComponent(thumbKey);
+        } catch (error) {
+          // 缩略图写入失败不影响原图
+        }
+      }
+    }
+
     images.push({
       id: key,
       key,
-      url: '/api/images/' + encodeURIComponent(key),
+      url,
+      thumbUrl,
     });
   }
 
