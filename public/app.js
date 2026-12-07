@@ -10,7 +10,6 @@
     { id: 'bilibili', label: 'B站' },
     { id: 'wechat_channels', label: '微信视频号' },
   ];
-  const PLATFORM_IDS = PLATFORMS.map(item => item.id);
   const SOURCE_ALIASES = {
     hot: 'douyin', hotlist: 'douyin', '热榜': 'douyin',
     video: 'douyin', '视频': 'douyin', douyin: 'douyin', '抖音': 'douyin',
@@ -88,15 +87,6 @@
   function sourceName(source) {
     const platform = PLATFORMS.find(item => item.id === normalizeSource(source));
     return platform ? platform.label : '抖音';
-  }
-
-  function countByPlatform() {
-    const counts = {};
-    PLATFORM_IDS.forEach(id => { counts[id] = 0; });
-    DATA.topics.forEach(topic => {
-      if (counts[topic.source] != null) counts[topic.source] += 1;
-    });
-    return counts;
   }
 
   function validHttpUrl(value) {
@@ -261,26 +251,19 @@
   }
 
   function renderStats() {
-    const counts = countByPlatform();
     const tops = DATA.topics.filter(topic => topic.priorityRank).length;
     $('sTotal').textContent = DATA.totalTopics;
     $('sDays').textContent = getAvailableDates().length;
-    $('sDouyin').textContent = counts.douyin;
-    $('sKuaishou').textContent = counts.kuaishou;
-    $('sXhs').textContent = counts.xiaohongshu;
-    $('sBilibili').textContent = counts.bilibili;
-    $('sWechat').textContent = counts.wechat_channels;
+    $('sPlatforms').textContent = new Set(DATA.topics.map(topic => topic.source)).size;
     $('sTop').textContent = tops;
     $('sUpdate').textContent = DATA.lastUpdated || '—';
   }
 
   function renderTabs() {
-    const counts = countByPlatform();
     const tops = DATA.topics.filter(topic => topic.priorityRank).length;
     const tabs = [
       { id: 'all', label: '全部', count: DATA.totalTopics },
       { id: 'latest', label: '最新', count: null },
-      ...PLATFORMS.map(item => ({ id: item.id, label: item.label, count: counts[item.id] })),
       { id: 'top', label: 'TOP 推荐', count: tops },
     ];
 
@@ -343,8 +326,7 @@
     let list = DATA.topics.slice();
     const dates = getAvailableDates();
 
-    if (PLATFORM_IDS.includes(activeTab)) list = list.filter(topic => topic.source === activeTab);
-    else if (activeTab === 'top') list = list.filter(topic => topic.priorityRank != null);
+    if (activeTab === 'top') list = list.filter(topic => topic.priorityRank != null);
     else if (activeTab === 'latest' && dates.length > 0) list = list.filter(topic => topic.date === dates[0]);
 
     if (selDate) list = list.filter(topic => topic.date === selDate);
@@ -496,7 +478,6 @@
     card.className = 'topic-card';
     card.style.animationDelay = Math.min(index * 0.04, 0.4) + 's';
 
-    const sourceClass = 'source-' + topic.source;
     const stripeClass = topic.source;
     const badge = topic.priorityRank ? '<span class="top-badge">TOP ' + topic.priorityRank + '</span>' : '';
     const rating = topic.recommendationRating;
@@ -504,8 +485,7 @@
       ? '<div class="recommendation-rating" aria-label="推荐程度 ' + rating + ' 星"><span>推荐程度</span><strong title="' + rating + ' 星">' + '★'.repeat(rating) + '</strong></div>'
       : '';
 
-    let tags = '<span class="card-tag ' + sourceClass + '">' + sourceName(topic.source) + '</span>';
-    tags += '<span class="card-tag ' + fmtClass(topic.noteFormat) + '">' + fmtIcon(topic.noteFormat) + ' ' + esc(topic.noteFormat) + '</span>';
+    let tags = '<span class="card-tag ' + fmtClass(topic.noteFormat) + '">' + fmtIcon(topic.noteFormat) + ' ' + esc(topic.noteFormat) + '</span>';
     topic.authorTags.forEach(tag => { tags += '<span class="card-tag cat">' + esc(tag) + '</span>'; });
 
     let heatHtml = '';

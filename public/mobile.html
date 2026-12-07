@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#F5871F">
-<title>和平精英 · 多平台热点速览</title>
+<title>和平精英 · 热点话题速览</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <style>
@@ -142,7 +142,7 @@
 </header>
 
 <section class="hero">
-  <h1>多平台热点速览</h1>
+  <h1>热点话题速览</h1>
   <p>共 <span id="count">0</span> 条热点 · 最近更新 <span id="updated">—</span></p>
 </section>
 
@@ -153,11 +153,6 @@
   </div>
   <div class="tabs" id="tabs">
     <button class="on" type="button" data-filter="all">全部</button>
-    <button type="button" data-filter="douyin">抖音</button>
-    <button type="button" data-filter="kuaishou">快手</button>
-    <button type="button" data-filter="xiaohongshu">小红书</button>
-    <button type="button" data-filter="bilibili">B站</button>
-    <button type="button" data-filter="wechat_channels">微信视频号</button>
     <button type="button" data-filter="top">精选</button>
   </div>
 </div>
@@ -177,34 +172,6 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var state = { topics: [], query: '', filter: 'all' };
-
-  var PLATFORM_LABELS = {
-    douyin: '抖音',
-    kuaishou: '快手',
-    xiaohongshu: '小红书',
-    bilibili: 'B站',
-    wechat_channels: '微信视频号'
-  };
-  var PLATFORM_IDS = Object.keys(PLATFORM_LABELS);
-  var SOURCE_ALIASES = {
-    hot: 'douyin', hotlist: 'douyin', '热榜': 'douyin',
-    video: 'douyin', '视频': 'douyin', douyin: 'douyin', '抖音': 'douyin',
-    kuaishou: 'kuaishou', '快手': 'kuaishou',
-    xhs: 'xiaohongshu', xiaohongshu: 'xiaohongshu', '小红书': 'xiaohongshu',
-    bilibili: 'bilibili', bili: 'bilibili', 'b站': 'bilibili', '哔哩哔哩': 'bilibili',
-    wechat_channels: 'wechat_channels', wechat: 'wechat_channels',
-    weixin: 'wechat_channels', '视频号': 'wechat_channels', '微信视频号': 'wechat_channels'
-  };
-
-  function normalizeSource(source) {
-    var value = String(source == null ? '' : source).trim().toLowerCase();
-    return SOURCE_ALIASES[value] || 'douyin';
-  }
-
-  function sourceName(source) {
-    var id = normalizeSource(source);
-    return PLATFORM_LABELS[id] || '抖音';
-  }
 
   function esc(value) {
     return String(value == null ? '' : value)
@@ -263,7 +230,6 @@
   }
 
   function matches(topic) {
-    if (PLATFORM_IDS.indexOf(state.filter) >= 0 && normalizeSource(topic.source) !== state.filter) return false;
     if (state.filter === 'top' && !(topic.recommendationRating >= 4)) return false;
     if (!state.query) return true;
     var haystack = [
@@ -278,7 +244,7 @@
   }
 
   function cardHtml(topic) {
-    var tags = '<span class="tag">' + esc(sourceName(topic.source)) + '</span>';
+    var tags = '';
     if (topic.noteFormat) tags += '<span class="tag">' + esc(topic.noteFormat) + '</span>';
     (topic.authorTags || []).slice(0, 2).forEach(function (tag) {
       tags += '<span class="tag cat">' + esc(tag) + '</span>';

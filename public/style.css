@@ -20,8 +20,6 @@
   --blue-bg: #EEF4FF;
   --purple: #8B5CF6;
   --purple-bg: #F3EEFF;
-  --douyin-blue: #FFC046;
-  --douyin-pink: #F5871F;
   --shadow: 0 2px 12px rgba(0,0,0,.05);
   --shadow-hover: 0 8px 30px rgba(245,135,31,.16);
   --radius: 14px;
@@ -540,11 +538,6 @@ body.auth-lock { overflow: hidden; }
   font-weight: 500; display: inline-flex; align-items: center; gap: 3px;
 }
 .card-tag svg { width: 11px; height: 11px; }
-.card-tag.source-douyin { background: #FFF4E5; color: #D9760C; }
-.card-tag.source-kuaishou { background: #FFF7E8; color: #B9781F; }
-.card-tag.source-xiaohongshu { background: var(--red-soft); color: var(--red); }
-.card-tag.source-bilibili { background: #EAF5FF; color: #2B7FC4; }
-.card-tag.source-wechat_channels { background: #EDF8EC; color: #3E8C48; }
 .card-tag.format-img { background: var(--green-bg); color: var(--green); }
 .card-tag.format-vid { background: var(--blue-bg); color: var(--blue); }
 .card-tag.format-both { background: var(--purple-bg); color: var(--purple); }
