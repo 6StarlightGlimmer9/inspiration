@@ -1,0 +1,100 @@
+# 和平精英 · 抖音热点内容分析
+
+一个面向所有访问者开放的和平精英抖音热点共创库。热点全部由人工上传，支持文字、图片、视频链接和视频文件，无需登录即可发布。
+
+## 主要功能
+
+- 公开上传：任何访问者都可以手动新增热点。
+- AI 分析：粘贴视频链接后，点击「AI 分析视频链接」自动填写整张表单。
+- 图片上传：支持 JPG / PNG / WEBP / GIF，多张上传，已取消单张大小限制。
+- 视频上传：支持 MP4 / WEBM / MOV 等常见格式，多段上传，支持 Range 播放。
+- 内容展示：按日期分组，支持来源筛选、内容类型筛选、搜索和 CSV 导出。
+- 视觉主题：橙金配色，适配桌面端与移动端。
+
+## 技术架构
+
+- 前端：静态页面，位于 `public/`。
+- API：Cloudflare Pages Functions，位于 `functions/`。
+- 数据库：Cloudflare D1，保存热点文字、链接与媒体地址。
+- 对象存储：Cloudflare R2，保存上传的图片与视频。
+- AI：通过服务端代理调用 `hy4` 模型，密钥不暴露到前端。
+
+## 目录结构
+
+```text
+peacekeeper-douyin-hotspots/
+├── public/                  # 静态前端
+│   ├── index.html
+│   ├── app.js
+│   ├── data.js              # 静态回退数据，当前为空
+│   ├── style.css
+│   ├── favicon.svg
+│   └── manifest.webmanifest
+├── functions/api/           # Pages Functions
+│   ├── ai.js                # AI 视频链接分析
+│   ├── topics/              # 热点读取与发布
+│   ├── images/              # 图片上传与读取
+│   └── videos/              # 视频上传与读取
+├── migrations/
+│   └── 0001_init.sql        # D1 表结构
+├── .dev.vars                # 本地 AI 密钥，已忽略提交
+└── wrangler.toml            # Cloudflare 配置
+```
+
+## 本地开发
+
+需要使用 Wrangler 启动本地开发服务，纯静态预览服务无法提供 API：
+
+```bash
+cd peacekeeper-douyin-hotspots
+npx wrangler pages dev public
+```
+
+本地 AI 密钥写在 `.dev.vars`：
+
+```text
+AI_API_KEY=你的密钥
+```
+
+该文件已加入 `.gitignore`，不会被提交到仓库。
+
+## 部署到 Cloudflare Pages
+
+1. 创建 D1 数据库和 R2 存储桶，并把数据库 ID 填入 `wrangler.toml`。
+
+```bash
+npx wrangler d1 create peacekeeper-hotspots
+npx wrangler r2 bucket create peacekeeper-hotspots
+```
+
+2. 应用数据库迁移。
+
+```bash
+npx wrangler d1 migrations apply DB --remote
+```
+
+3. 配置线上 AI 密钥。
+
+```bash
+npx wrangler pages secret put AI_API_KEY --project-name=peacekeeper-hotspots
+```
+
+4. 部署站点。
+
+```bash
+npx wrangler pages deploy public --project-name=peacekeeper-hotspots
+```
+
+## API 接口
+
+- `GET /api/topics`：读取全部热点。
+- `POST /api/topics`：发布新热点。
+- `POST /api/images`：上传图片到 R2。
+- `GET /api/images/:key`：读取图片。
+- `POST /api/videos`：上传视频到 R2。
+- `GET /api/videos/:key`：读取视频，支持 Range 请求。
+- `POST /api/ai`：根据视频链接分析并生成表单内容。
+
+## 说明
+
+当前站点没有登录和权限控制，任何人都可以上传内容。如果用于公开生产环境，建议后续增加审核、频率限制和内容安全策略。
