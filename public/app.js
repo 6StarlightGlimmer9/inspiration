@@ -719,7 +719,7 @@
     });
   }
 
-  function addImageFiles(files) {
+  function addImageFiles(files, messagePrefix) {
     const errors = [];
     let added = 0;
 
@@ -738,7 +738,35 @@
 
     renderImagePreview();
     if (errors.length) showToast(errors[0]);
-    else if (added > 0) showToast('已选择 ' + added + ' 张图片');
+    else if (added > 0) showToast((messagePrefix || '已选择 ') + added + ' 张图片');
+  }
+
+  function getClipboardImageFiles(clipboardData) {
+    if (!clipboardData) return [];
+    const files = [];
+    const seen = new Set();
+
+    Array.from(clipboardData.items || []).forEach(item => {
+      if (item.kind !== 'file') return;
+      const type = String(item.type || '');
+      if (type && !type.startsWith('image/')) return;
+      const file = item.getAsFile && item.getAsFile();
+      if (!file || seen.has(file)) return;
+      if (String(file.type || '') && !String(file.type).startsWith('image/')) return;
+      seen.add(file);
+      files.push(file);
+    });
+
+    if (files.length === 0) {
+      Array.from(clipboardData.files || []).forEach(file => {
+        if (String(file.type || '').startsWith('image/') && !seen.has(file)) {
+          seen.add(file);
+          files.push(file);
+        }
+      });
+    }
+
+    return files;
   }
 
   function resetUploadForm() {
@@ -1041,6 +1069,13 @@
     event.target.value = '';
   });
 
+  document.addEventListener('paste', event => {
+    if (!$('uploadOverlay').classList.contains('show')) return;
+    const pasted = getClipboardImageFiles(event.clipboardData);
+    if (pasted.length === 0) return;
+    event.preventDefault();
+    addImageFiles(pasted, '已从剪贴板添加 ');
+  });
 
   $('imageLightboxPrev').addEventListener('click', () => shiftImageLightbox(-1));
   $('imageLightboxNext').addEventListener('click', () => shiftImageLightbox(1));
