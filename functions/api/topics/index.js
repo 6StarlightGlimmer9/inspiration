@@ -16,6 +16,22 @@ function cleanString(value, maxLength) {
   return String(value == null ? '' : value).trim().slice(0, maxLength);
 }
 
+const PLATFORM_IDS = ['douyin', 'kuaishou', 'xiaohongshu', 'bilibili', 'wechat_channels'];
+const SOURCE_ALIASES = {
+  hot: 'douyin', hotlist: 'douyin', '热榜': 'douyin',
+  video: 'douyin', '视频': 'douyin', douyin: 'douyin', '抖音': 'douyin',
+  kuaishou: 'kuaishou', '快手': 'kuaishou',
+  xhs: 'xiaohongshu', xiaohongshu: 'xiaohongshu', '小红书': 'xiaohongshu',
+  bilibili: 'bilibili', bili: 'bilibili', 'b站': 'bilibili', '哔哩哔哩': 'bilibili',
+  wechat_channels: 'wechat_channels', wechat: 'wechat_channels',
+  weixin: 'wechat_channels', '视频号': 'wechat_channels', '微信视频号': 'wechat_channels',
+};
+
+function normalizeSource(source) {
+  const value = cleanString(source, 40).toLowerCase();
+  return SOURCE_ALIASES[value] || PLATFORM_IDS[0];
+}
+
 function cleanList(value, maxItems, maxLength) {
   if (!Array.isArray(value)) return [];
   return [...new Set(value
@@ -57,7 +73,7 @@ function rowToTopic(row) {
   return {
     id: row.id,
     topicName: row.topic_name,
-    source: row.source === 'video' ? 'video' : 'hot',
+    source: normalizeSource(row.source),
     noteFormat: row.note_format,
     date: row.date,
     dateLabel: formatDateLabel(row.date),
@@ -124,7 +140,7 @@ export async function onRequestPost({ request, env }) {
   const topicName = cleanString(body.topicName, 120);
   if (!topicName) return fail('热点话题不能为空', 400);
 
-  const source = body.source === 'video' ? 'video' : 'hot';
+  const source = normalizeSource(body.source);
   const noteFormat = ['视频', '图文', '图文/视频皆可'].includes(body.noteFormat)
     ? body.noteFormat
     : '图文/视频皆可';

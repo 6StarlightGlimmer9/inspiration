@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS topics (
   id TEXT PRIMARY KEY,
   topic_name TEXT NOT NULL,
-  source TEXT NOT NULL DEFAULT 'hot',
+  source TEXT NOT NULL DEFAULT 'douyin',
   note_format TEXT NOT NULL DEFAULT '图文/视频皆可',
   date TEXT NOT NULL,
   heat TEXT NOT NULL DEFAULT '',

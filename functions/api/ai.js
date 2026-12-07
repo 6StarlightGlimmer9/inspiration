@@ -1,4 +1,21 @@
 const ALLOWED_TAGS = ['赛季前瞻', '版本解析', '武器测评', '战术攻略', '皮肤外观', '赛事高光', '搞笑整活', '真人实况'];
+const PLATFORMS = [
+  { id: 'douyin', label: '抖音', hosts: ['douyin.com'] },
+  { id: 'kuaishou', label: '快手', hosts: ['kuaishou.com'] },
+  { id: 'xiaohongshu', label: '小红书', hosts: ['xiaohongshu.com', 'xhslink.com'] },
+  { id: 'bilibili', label: 'B站', hosts: ['bilibili.com', 'b23.tv'] },
+  { id: 'wechat_channels', label: '微信视频号', hosts: ['weixin.qq.com'] },
+];
+const PLATFORM_IDS = PLATFORMS.map(item => item.id);
+const SOURCE_ALIASES = {
+  hot: 'douyin', hotlist: 'douyin', '热榜': 'douyin',
+  video: 'douyin', '视频': 'douyin', douyin: 'douyin', '抖音': 'douyin',
+  kuaishou: 'kuaishou', '快手': 'kuaishou',
+  xhs: 'xiaohongshu', xiaohongshu: 'xiaohongshu', '小红书': 'xiaohongshu',
+  bilibili: 'bilibili', bili: 'bilibili', 'b站': 'bilibili', '哔哩哔哩': 'bilibili',
+  wechat_channels: 'wechat_channels', wechat: 'wechat_channels',
+  weixin: 'wechat_channels', '视频号': 'wechat_channels', '微信视频号': 'wechat_channels',
+};
 const DEFAULT_ENDPOINT = 'https://tokenlink.woa.com/openapi/v1/chat/completions';
 
 function json(data, status = 200) {
@@ -17,6 +34,19 @@ function fail(message, status = 400) {
 
 function cleanString(value, maxLength) {
   return String(value == null ? '' : value).trim().slice(0, maxLength);
+}
+
+function normalizeSource(source) {
+  const value = cleanString(source, 40).toLowerCase();
+  return SOURCE_ALIASES[value] || PLATFORM_IDS[0];
+}
+
+function detectPlatformFromUrl(url) {
+  const text = cleanString(url, 500).toLowerCase();
+  for (const platform of PLATFORMS) {
+    if (platform.hosts.some(host => text.includes(host))) return platform;
+  }
+  return null;
 }
 
 function maskKey(key) {
@@ -135,8 +165,7 @@ function normalizeSuggestions(raw) {
   const titles = Array.isArray(data.titles)
     ? data.titles.map(title => cleanString(title, 80)).filter(Boolean).slice(0, 3)
     : [];
-  const sourceValue = String(data.source || '').toLowerCase();
-  const source = sourceValue === 'video' || sourceValue.includes('视频') ? 'video' : 'hot';
+  const source = data.source ? normalizeSource(data.source) : '';
   const noteFormat = ['视频', '图文', '图文/视频皆可'].includes(data.noteFormat) ? data.noteFormat : '视频';
   const rating = Number(data.recommendationRating);
 
@@ -168,8 +197,10 @@ export async function onRequestPost({ request, env }) {
   if (!videoUrl) return fail('请提供有效的视频链接', 400);
 
   const pageContext = await fetchPageContext(videoUrl);
-  const system = '你是和平精英抖音热点视频分析助手。请只输出 JSON，不要输出 Markdown 或解释文字。'
-    + 'JSON 字段：topicName（字符串，热点话题）、source（字符串，只能是 hot 或 video）、'
+  const detectedPlatform = detectPlatformFromUrl(videoUrl);
+  const sourceOptions = PLATFORMS.map(item => item.id + '（' + item.label + '）').join('、');
+  const system = '你是和平精英多平台热点内容分析助手。请只输出 JSON，不要输出 Markdown 或解释文字。'
+    + 'JSON 字段：topicName（字符串，热点话题）、source（字符串，只能是 ' + sourceOptions + ' 中的一个）、'
     + 'noteFormat（字符串，只能是 视频、图文、图文/视频皆可）、tags（数组，只能从给定标签列表中选 1 到 3 个）、'
     + 'heat（字符串，热度预估）、contentBrief（字符串，3 行，每行“方向：具体做法”）、'
     + 'adaptation（字符串，60 字以内）、recommendationRating（1 到 5 的整数）、titles（数组，1 到 3 个标题建议）。'
@@ -177,6 +208,8 @@ export async function onRequestPost({ request, env }) {
   const user = [
     '视频链接：' + videoUrl,
     '页面可见信息：' + (pageContext || '未能抓取到页面文本，请仅基于链接进行合理推断'),
+    '可选平台：' + sourceOptions,
+    '从链接判断，该内容来自：' + (detectedPlatform ? detectedPlatform.label + '（source=' + detectedPlatform.id + '）' : '未能识别，请根据链接判断'),
     '可选标签列表：' + ALLOWED_TAGS.join('、'),
     '请分析该视频对应的和平精英热点，并自动填写整张上传表单。',
   ].join('\n');
@@ -215,8 +248,11 @@ export async function onRequestPost({ request, env }) {
     const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
     const content = choice && choice.message ? choice.message.content : (payload && payload.content ? payload.content : '');
 
+    const suggestions = normalizeSuggestions(parseModelText(content));
+    if (!suggestions.source && detectedPlatform) suggestions.source = detectedPlatform.id;
+
     return json({
-      suggestions: normalizeSuggestions(parseModelText(content)),
+      suggestions,
       pageContextFetched: Boolean(pageContext),
     });
   } catch (error) {

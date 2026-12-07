@@ -3,6 +3,23 @@
 
   const FIXED_CATS = ['赛季前瞻', '版本解析', '武器测评', '战术攻略', '皮肤外观', '赛事高光', '搞笑整活', '真人实况'];
   const MAX_IMAGES = 10;
+  const PLATFORMS = [
+    { id: 'douyin', label: '抖音' },
+    { id: 'kuaishou', label: '快手' },
+    { id: 'xiaohongshu', label: '小红书' },
+    { id: 'bilibili', label: 'B站' },
+    { id: 'wechat_channels', label: '微信视频号' },
+  ];
+  const PLATFORM_IDS = PLATFORMS.map(item => item.id);
+  const SOURCE_ALIASES = {
+    hot: 'douyin', hotlist: 'douyin', '热榜': 'douyin',
+    video: 'douyin', '视频': 'douyin', douyin: 'douyin', '抖音': 'douyin',
+    kuaishou: 'kuaishou', '快手': 'kuaishou',
+    xhs: 'xiaohongshu', xiaohongshu: 'xiaohongshu', '小红书': 'xiaohongshu',
+    bilibili: 'bilibili', bili: 'bilibili', 'b站': 'bilibili', '哔哩哔哩': 'bilibili',
+    wechat_channels: 'wechat_channels', wechat: 'wechat_channels',
+    weixin: 'wechat_channels', '视频号': 'wechat_channels', '微信视频号': 'wechat_channels',
+  };
   const SVG = {
     img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
     vid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
@@ -63,14 +80,22 @@
   }
 
   function normalizeSource(source) {
-    const value = String(source || '').toLowerCase();
-    if (value === 'xhs' || value === 'hot' || value === 'hotlist' || value === '热榜') return 'hot';
-    if (value === 'douyin' || value === 'video' || value === '视频') return 'video';
-    return 'hot';
+    const value = String(source == null ? '' : source).trim().toLowerCase();
+    return SOURCE_ALIASES[value] || 'douyin';
   }
 
   function sourceName(source) {
-    return source === 'video' ? '抖音视频' : '抖音热榜';
+    const platform = PLATFORMS.find(item => item.id === normalizeSource(source));
+    return platform ? platform.label : '抖音';
+  }
+
+  function countByPlatform() {
+    const counts = {};
+    PLATFORM_IDS.forEach(id => { counts[id] = 0; });
+    DATA.topics.forEach(topic => {
+      if (counts[topic.source] != null) counts[topic.source] += 1;
+    });
+    return counts;
   }
 
   function validHttpUrl(value) {
@@ -235,26 +260,26 @@
   }
 
   function renderStats() {
-    const hot = DATA.topics.filter(topic => topic.source === 'hot').length;
-    const video = DATA.topics.filter(topic => topic.source === 'video').length;
+    const counts = countByPlatform();
     const tops = DATA.topics.filter(topic => topic.priorityRank).length;
     $('sTotal').textContent = DATA.totalTopics;
     $('sDays').textContent = getAvailableDates().length;
-    $('sXhs').textContent = hot;
-    $('sDy').textContent = video;
+    $('sDouyin').textContent = counts.douyin;
+    $('sKuaishou').textContent = counts.kuaishou;
+    $('sXhs').textContent = counts.xiaohongshu;
+    $('sBilibili').textContent = counts.bilibili;
+    $('sWechat').textContent = counts.wechat_channels;
     $('sTop').textContent = tops;
     $('sUpdate').textContent = DATA.lastUpdated || '—';
   }
 
   function renderTabs() {
-    const hot = DATA.topics.filter(topic => topic.source === 'hot').length;
-    const video = DATA.topics.filter(topic => topic.source === 'video').length;
+    const counts = countByPlatform();
     const tops = DATA.topics.filter(topic => topic.priorityRank).length;
     const tabs = [
       { id: 'all', label: '全部', count: DATA.totalTopics },
       { id: 'latest', label: '最新', count: null },
-      { id: 'hot', label: '抖音热榜', count: hot },
-      { id: 'video', label: '抖音视频', count: video },
+      ...PLATFORMS.map(item => ({ id: item.id, label: item.label, count: counts[item.id] })),
       { id: 'top', label: 'TOP 推荐', count: tops },
     ];
 
@@ -317,8 +342,7 @@
     let list = DATA.topics.slice();
     const dates = getAvailableDates();
 
-    if (activeTab === 'hot') list = list.filter(topic => topic.source === 'hot');
-    else if (activeTab === 'video') list = list.filter(topic => topic.source === 'video');
+    if (PLATFORM_IDS.includes(activeTab)) list = list.filter(topic => topic.source === activeTab);
     else if (activeTab === 'top') list = list.filter(topic => topic.priorityRank != null);
     else if (activeTab === 'latest' && dates.length > 0) list = list.filter(topic => topic.date === dates[0]);
 
@@ -405,8 +429,8 @@
       if (seen.has(url)) return;
       seen.add(url);
       let label = '参考';
-      if (url.includes('douyin.com/search')) label = '热点搜索';
-      else if (url.includes('douyin.com') || url.includes('v.douyin')) label = '查看视频';
+      if (/douyin\.com\/search/i.test(url)) label = '热点搜索';
+      else if (/(douyin\.com|kuaishou\.com|xiaohongshu\.com|xhslink\.com|bilibili\.com|b23\.tv|weixin\.qq\.com)/i.test(url)) label = '查看内容';
       links.push({ url, label, video: false });
     });
     return links.slice(0, 3);
@@ -471,9 +495,8 @@
     card.className = 'topic-card';
     card.style.animationDelay = Math.min(index * 0.04, 0.4) + 's';
 
-    const isHot = topic.source === 'hot';
-    const sourceClass = isHot ? 'source-xhs' : 'source-douyin';
-    const stripeClass = isHot ? 'xhs' : 'douyin';
+    const sourceClass = 'source-' + topic.source;
+    const stripeClass = topic.source;
     const badge = topic.priorityRank ? '<span class="top-badge">TOP ' + topic.priorityRank + '</span>' : '';
     const rating = topic.recommendationRating;
     const recommendationHtml = rating
@@ -824,7 +847,7 @@
   function applyAiSuggestions(suggestions) {
     const data = suggestions && typeof suggestions === 'object' ? suggestions : {};
     if (data.topicName) $('fTopicName').value = String(data.topicName);
-    if (data.source === 'hot' || data.source === 'video') $('fSource').value = data.source;
+    if (data.source) $('fSource').value = normalizeSource(data.source);
     if (['视频', '图文', '图文/视频皆可'].includes(data.noteFormat)) $('fNoteFormat').value = data.noteFormat;
     if (data.heat) $('fHeat').value = String(data.heat);
     if (data.contentBrief) $('fBrief').value = String(data.contentBrief);

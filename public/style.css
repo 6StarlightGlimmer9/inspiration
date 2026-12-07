@@ -273,6 +273,7 @@ body.auth-lock { overflow: hidden; }
 
 .tab-group {
   display: flex;
+  flex-wrap: wrap;
   background: var(--card);
   border-radius: 10px;
   box-shadow: 0 1px 4px rgba(0,0,0,.05);
@@ -507,8 +508,11 @@ body.auth-lock { overflow: hidden; }
 .card-source-stripe {
   position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
 }
-.card-source-stripe.xhs { background: linear-gradient(180deg, #FFB837, #E07A10); }
 .card-source-stripe.douyin { background: linear-gradient(180deg, #FFD166, #F5871F); }
+.card-source-stripe.kuaishou { background: linear-gradient(180deg, #FFE0A3, #F0A93B); }
+.card-source-stripe.xiaohongshu { background: linear-gradient(180deg, #FFB3B3, #E45C5C); }
+.card-source-stripe.bilibili { background: linear-gradient(180deg, #A8D8FF, #4FA3E3); }
+.card-source-stripe.wechat_channels { background: linear-gradient(180deg, #B8E6B0, #5FAE63); }
 
 .card-body { padding: 18px 20px 16px 22px; flex: 1; display: flex; flex-direction: column; }
 
@@ -536,8 +540,11 @@ body.auth-lock { overflow: hidden; }
   font-weight: 500; display: inline-flex; align-items: center; gap: 3px;
 }
 .card-tag svg { width: 11px; height: 11px; }
-.card-tag.source-xhs { background: var(--red-soft); color: var(--red); }
 .card-tag.source-douyin { background: #FFF4E5; color: #D9760C; }
+.card-tag.source-kuaishou { background: #FFF7E8; color: #B9781F; }
+.card-tag.source-xiaohongshu { background: var(--red-soft); color: var(--red); }
+.card-tag.source-bilibili { background: #EAF5FF; color: #2B7FC4; }
+.card-tag.source-wechat_channels { background: #EDF8EC; color: #3E8C48; }
 .card-tag.format-img { background: var(--green-bg); color: var(--green); }
 .card-tag.format-vid { background: var(--blue-bg); color: var(--blue); }
 .card-tag.format-both { background: var(--purple-bg); color: var(--purple); }

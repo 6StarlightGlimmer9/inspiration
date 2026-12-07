@@ -1,7 +1,7 @@
 {
-  "name": "和平精英 · 抖音热点内容分析",
+  "name": "和平精英 · 多平台热点内容分析",
   "short_name": "和平精英热点",
-  "description": "人人可上传的和平精英抖音热点共创库",
+  "description": "人人可上传的和平精英多平台热点共创库，覆盖抖音、快手、小红书、B站、微信视频号",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5F5F7",
