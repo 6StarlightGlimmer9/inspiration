@@ -19,6 +19,11 @@ function cleanString(value, maxLength) {
   return String(value == null ? '' : value).trim().slice(0, maxLength);
 }
 
+function maskKey(key) {
+  if (!key) return '未配置';
+  return key.slice(0, 3) + '***' + key.slice(-4) + '(len=' + key.length + ')';
+}
+
 function validHttpUrl(value) {
   const text = cleanString(value, 500);
   if (!text) return '';
@@ -198,7 +203,12 @@ export async function onRequestPost({ request, env }) {
 
     const text = await upstream.text();
     if (!upstream.ok) {
-      return fail('AI 服务返回 ' + upstream.status + '：' + text.slice(0, 200), 502);
+      return fail(
+        'AI 服务返回 ' + upstream.status
+          + '（密钥=' + maskKey(apiKey) + '，端点=' + endpoint + '）：'
+          + text.slice(0, 200),
+        502,
+      );
     }
 
     const payload = parseModelText(text);
