@@ -21,3 +21,21 @@ CREATE TABLE IF NOT EXISTS topics (
 );
 
 CREATE INDEX IF NOT EXISTS idx_topics_date ON topics(date DESC);
+
+CREATE TABLE IF NOT EXISTS media_files (
+  key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  size INTEGER NOT NULL,
+  chunk_bytes INTEGER NOT NULL,
+  chunk_count INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS media_chunks (
+  key TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (key, seq)
+);

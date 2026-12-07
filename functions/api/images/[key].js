@@ -1,13 +1,6 @@
-function fail(message, status = 400) {
-  return new Response(JSON.stringify({ error: message }), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
+import { fail, readMedia } from '../../../media-store.js';
 
 export async function onRequestGet({ params, env }) {
-  if (!env.BUCKET) return fail('R2 存储桶尚未绑定', 500);
-
   let key;
   try {
     key = decodeURIComponent(params.key || '');
@@ -20,17 +13,14 @@ export async function onRequestGet({ params, env }) {
   }
 
   try {
-    const object = await env.BUCKET.get(key);
-    if (!object) return fail('图片不存在', 404);
+    const media = await readMedia(env, key);
+    if (!media || media.meta.kind !== 'image') return fail('图片不存在', 404);
 
     const headers = new Headers();
-    object.writeHttpMetadata(headers);
-    headers.set('Content-Type', object.httpMetadata && object.httpMetadata.contentType
-      ? object.httpMetadata.contentType
-      : 'application/octet-stream');
+    headers.set('Content-Type', media.meta.mime || 'application/octet-stream');
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 
-    return new Response(object.body, { headers });
+    return new Response(media.bytes, { headers });
   } catch (error) {
     return fail('读取图片失败：' + (error && error.message ? error.message : '未知错误'), 500);
   }

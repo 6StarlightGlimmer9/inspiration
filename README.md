@@ -6,8 +6,8 @@
 
 - 公开上传：任何访问者都可以手动新增热点。
 - AI 分析：粘贴视频链接后，点击「AI 分析视频链接」自动填写整张表单。
-- 图片上传：支持 JPG / PNG / WEBP / GIF，多张上传，已取消单张大小限制。
-- 视频上传：支持 MP4 / WEBM / MOV 等常见格式，多段上传，支持 Range 播放。
+- 图片上传：支持 JPG / PNG / WEBP / GIF，多张上传，单张最大 10 MB。
+- 视频上传：支持 MP4 / WEBM / MOV 等常见格式，多段上传，单个最大 10 MB，支持 Range 播放。
 - 内容展示：按日期分组，支持来源筛选、内容类型筛选、搜索和 CSV 导出。
 - 视觉主题：橙金配色，适配桌面端与移动端。
 
@@ -15,14 +15,13 @@
 
 - 前端：静态页面，位于 `public/`。
 - API：Cloudflare Pages Functions，位于 `functions/`。
-- 数据库：Cloudflare D1，保存热点文字、链接与媒体地址。
-- 对象存储：Cloudflare R2，保存上传的图片与视频。
+- 数据库：Cloudflare D1，保存热点文字、链接，以及图片/视频的 base64 分片数据。
+- 媒体存储：图片和视频直接分片写入 D1，不依赖 R2；单文件上限 10 MB。
 - AI：通过服务端代理调用 `hy4` 模型，密钥不暴露到前端。
 
 ## 目录结构
 
 ```text
-peacekeeper-douyin-hotspots/
 ├── public/                  # 静态前端
 │   ├── index.html
 │   ├── app.js
@@ -37,6 +36,7 @@ peacekeeper-douyin-hotspots/
 │   └── videos/              # 视频上传与读取
 ├── migrations/
 │   └── 0001_init.sql        # D1 表结构
+├── media-store.js           # D1 媒体分片存储工具
 ├── .dev.vars                # 本地 AI 密钥，已忽略提交
 └── wrangler.toml            # Cloudflare 配置
 ```
@@ -46,7 +46,6 @@ peacekeeper-douyin-hotspots/
 需要使用 Wrangler 启动本地开发服务，纯静态预览服务无法提供 API：
 
 ```bash
-cd peacekeeper-douyin-hotspots
 npx wrangler pages dev public
 ```
 
@@ -60,14 +59,13 @@ AI_API_KEY=你的密钥
 
 ## 部署到 Cloudflare Pages
 
-1. 创建 D1 数据库和 R2 存储桶，并把数据库 ID 填入 `wrangler.toml`。
+1. 确认 `wrangler.toml` 中的 D1 `database_id` 与你的数据库一致。如需新建 D1：
 
 ```bash
 npx wrangler d1 create peacekeeper-hotspots
-npx wrangler r2 bucket create peacekeeper-hotspots
 ```
 
-2. 应用数据库迁移。
+2. 应用数据库迁移，会创建 `topics`、`media_files`、`media_chunks` 三张表：
 
 ```bash
 npx wrangler d1 migrations apply DB --remote
@@ -89,12 +87,14 @@ npx wrangler pages deploy public --project-name=peacekeeper-hotspots
 
 - `GET /api/topics`：读取全部热点。
 - `POST /api/topics`：发布新热点。
-- `POST /api/images`：上传图片到 R2。
+- `POST /api/images`：上传图片到 D1。
 - `GET /api/images/:key`：读取图片。
-- `POST /api/videos`：上传视频到 R2。
+- `POST /api/videos`：上传视频到 D1。
 - `GET /api/videos/:key`：读取视频，支持 Range 请求。
 - `POST /api/ai`：根据视频链接分析并生成表单内容。
 
 ## 说明
 
 当前站点没有登录和权限控制，任何人都可以上传内容。如果用于公开生产环境，建议后续增加审核、频率限制和内容安全策略。
+
+媒体文件保存在 D1 中，单文件上限 10 MB；如果以后需要上传更大的视频，可以再改接 R2 或其他对象存储。

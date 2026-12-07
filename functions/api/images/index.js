@@ -1,3 +1,5 @@
+import { json, fail, makeKey, saveMedia, MAX_FILE_BYTES } from '../../../media-store.js';
+
 const ALLOWED_TYPES = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -6,28 +8,7 @@ const ALLOWED_TYPES = {
 };
 const MAX_FILES = 10;
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-    },
-  });
-}
-
-function fail(message, status = 400) {
-  return json({ error: message }, status);
-}
-
-function publicUrl(env, key) {
-  const base = String(env.IMAGES_PUBLIC_BASE || '').trim().replace(/\/+$/, '');
-  return base ? base + '/' + key : '/api/images/' + encodeURIComponent(key);
-}
-
 export async function onRequestPost({ request, env }) {
-  if (!env.BUCKET) return fail('R2 存储桶尚未绑定', 500);
-
   let formData;
   try {
     formData = await request.formData();
@@ -40,28 +21,25 @@ export async function onRequestPost({ request, env }) {
   if (files.length > MAX_FILES) return fail('单次最多上传 ' + MAX_FILES + ' 张图片', 400);
 
   const images = [];
-  const uploadedAt = new Date().toISOString();
 
   for (const file of files) {
     const ext = ALLOWED_TYPES[file.type];
     if (!ext) return fail('仅支持 JPG / PNG / WEBP / GIF 图片', 400);
 
-    const key = 'hotspot-' + uploadedAt.slice(0, 10).replace(/-/g, '') + '-' + crypto.randomUUID() + '.' + ext;
-    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length > MAX_FILE_BYTES) return fail('单张图片不能超过 10 MB', 413);
 
+    const key = makeKey('image', ext);
     try {
-      await env.BUCKET.put(key, buffer, {
-        httpMetadata: { contentType: file.type },
-        customMetadata: { uploadedAt },
-      });
+      await saveMedia(env, { key, kind: 'image', mime: file.type, name: file.name || '', bytes });
     } catch (error) {
       return fail('图片写入失败：' + (error && error.message ? error.message : '未知错误'), 500);
     }
 
     images.push({
-      id: 'img-' + crypto.randomUUID(),
+      id: key,
       key,
-      url: publicUrl(env, key),
+      url: '/api/images/' + encodeURIComponent(key),
     });
   }
 

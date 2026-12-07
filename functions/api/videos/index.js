@@ -1,3 +1,5 @@
+import { json, fail, makeKey, saveMedia, MAX_FILE_BYTES } from '../../../media-store.js';
+
 const ALLOWED_TYPES = {
   'video/mp4': 'mp4',
   'video/webm': 'webm',
@@ -7,34 +9,13 @@ const ALLOWED_TYPES = {
 };
 const MAX_FILES = 5;
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-    },
-  });
-}
-
-function fail(message, status = 400) {
-  return json({ error: message }, status);
-}
-
 function extensionFor(file) {
   if (ALLOWED_TYPES[file.type]) return ALLOWED_TYPES[file.type];
   if (!String(file.type || '').startsWith('video/')) return '';
   return String(file.type).split('/')[1].replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
 }
 
-function publicUrl(env, key) {
-  const base = String(env.VIDEOS_PUBLIC_BASE || '').trim().replace(/\/+$/, '');
-  return base ? base + '/' + key : '/api/videos/' + encodeURIComponent(key);
-}
-
 export async function onRequestPost({ request, env }) {
-  if (!env.BUCKET) return fail('R2 存储桶尚未绑定', 500);
-
   let formData;
   try {
     formData = await request.formData();
@@ -47,28 +28,25 @@ export async function onRequestPost({ request, env }) {
   if (files.length > MAX_FILES) return fail('单次最多上传 ' + MAX_FILES + ' 段视频', 400);
 
   const videos = [];
-  const uploadedAt = new Date().toISOString();
 
   for (const file of files) {
     const ext = extensionFor(file);
     if (!ext) return fail('仅支持视频文件', 400);
 
-    const key = 'video-' + uploadedAt.slice(0, 10).replace(/-/g, '') + '-' + crypto.randomUUID() + '.' + ext;
-    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length > MAX_FILE_BYTES) return fail('单个视频不能超过 10 MB', 413);
 
+    const key = makeKey('video', ext);
     try {
-      await env.BUCKET.put(key, buffer, {
-        httpMetadata: { contentType: file.type || 'video/mp4' },
-        customMetadata: { uploadedAt },
-      });
+      await saveMedia(env, { key, kind: 'video', mime: file.type || 'video/mp4', name: file.name || '', bytes });
     } catch (error) {
       return fail('视频写入失败：' + (error && error.message ? error.message : '未知错误'), 500);
     }
 
     videos.push({
-      id: 'vid-' + crypto.randomUUID(),
+      id: key,
       key,
-      url: publicUrl(env, key),
+      url: '/api/videos/' + encodeURIComponent(key),
     });
   }
 

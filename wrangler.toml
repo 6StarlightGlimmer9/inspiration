@@ -5,13 +5,6 @@ pages_build_output_dir = "public"
 [[d1_databases]]
 binding = "DB"
 database_name = "peacekeeper-hotspots"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
-
-[[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "peacekeeper-hotspots"
-preview_bucket_name = "peacekeeper-hotspots-preview"
+database_id = "3fa980e9-eebb-496f-bf7a-89294755cd86"
 
 # AI_API_KEY 不要写在这里：本地放 .dev.vars，线上用 wrangler pages secret put AI_API_KEY
-[vars]
-IMAGES_PUBLIC_BASE = ""
