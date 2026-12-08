@@ -504,14 +504,19 @@
     const topicImages = topic.images;
     let topicImageHtml = '';
     if (topicImages.length > 0) {
-      const thumbs = topicImages.slice(0, 4).map((image, imageIndex) =>
+      const imageGridId = 'images-' + String(topic.id).replace(/[^a-zA-Z0-9_-]/g, '');
+      const imageCollapsed = topicImages.length > 1;
+      const thumbs = topicImages.map((image, imageIndex) =>
         '<div class="topic-image-item">' +
           '<button class="topic-image-thumb" type="button" data-image-index="' + imageIndex + '" title="点击查看大图">' +
             '<img src="' + esc(image.thumbUrl || image.url) + '" alt="热点图片" loading="lazy" decoding="async">' +
           '</button>' +
         '</div>'
       ).join('');
-      topicImageHtml = '<div class="topic-image-panel"><div class="topic-image-grid">' + thumbs + '</div></div>';
+      topicImageHtml = '<div class="topic-image-panel">' +
+        '<div class="topic-image-grid' + (imageCollapsed ? ' collapsed' : '') + '" id="' + imageGridId + '">' + thumbs + '</div>' +
+        (imageCollapsed ? '<button class="image-expand-btn" type="button" data-target="' + imageGridId + '">展开图片</button>' : '') +
+        '</div>';
     }
 
     const points = parseBrief(topic.contentBrief);
@@ -524,7 +529,7 @@
       briefHtml = '<ul class="card-points' + (collapsed ? ' collapsed' : '') + '" id="' + briefId + '">';
       points.forEach(point => { briefHtml += '<li>' + highlightKw(point) + '</li>'; });
       briefHtml += '</ul>';
-      if (collapsed) briefHtml += '<button class="expand-btn" data-target="' + briefId + '">展开 ' + points.length + ' 条方向</button>';
+      if (collapsed) briefHtml += '<button class="expand-btn" data-target="' + briefId + '">展开</button>';
     }
 
     const refLinks = getUniqueTopicLinks(topic);
@@ -578,11 +583,19 @@
 
     const expandBtn = card.querySelector('.expand-btn');
     if (expandBtn) {
-      const expandLabel = '展开 ' + points.length + ' 条方向';
       expandBtn.addEventListener('click', () => {
         const list = card.querySelector('#' + expandBtn.dataset.target);
         const collapsed = list.classList.toggle('collapsed');
-        expandBtn.textContent = collapsed ? expandLabel : '收起';
+        expandBtn.textContent = collapsed ? '展开' : '收起';
+      });
+    }
+
+    const imageExpandBtn = card.querySelector('.image-expand-btn');
+    if (imageExpandBtn) {
+      imageExpandBtn.addEventListener('click', () => {
+        const grid = card.querySelector('#' + imageExpandBtn.dataset.target);
+        const collapsed = grid.classList.toggle('collapsed');
+        imageExpandBtn.textContent = collapsed ? '展开图片' : '收起图片';
       });
     }
 
@@ -628,7 +641,7 @@
           '<div class="date-count">' + topics.length + ' 条热点</div>' +
           '<div class="date-actions">' +
             '<button class="danger-btn date-delete" type="button" data-date="' + esc(date) + '" title="删除当天全部热点">' + SVG.trash + ' 删除当天</button>' +
-            '<button class="date-report-link date-report-json" type="button">导出全量 JSON</button>' +
+            '<button class="date-report-link date-report-json" type="button">导出全量 ZIP</button>' +
             '<button class="date-report-link date-report-csv" type="button">导出 CSV</button>' +
           '</div>' +
         '</div>' +
@@ -636,7 +649,7 @@
 
       const grid = section.querySelector('.topic-grid');
       topics.forEach(topic => grid.appendChild(buildCard(topic, cardIndex++)));
-      section.querySelector('.date-report-json').addEventListener('click', () => exportFilteredReport(topics, date, 'json'));
+      section.querySelector('.date-report-json').addEventListener('click', () => exportFilteredReport(topics, date, 'zip'));
       section.querySelector('.date-report-csv').addEventListener('click', () => exportFilteredReport(topics, date, 'csv'));
       section.querySelector('.date-delete').addEventListener('click', () => deleteDateTopics(date));
       listEl.appendChild(section);
@@ -658,10 +671,14 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const CSV_HEADER = ['ID', '热点话题', '来源', '笔记形式', '日期', '日期标签', '热度', '内容类型', '推荐星级', '内容简述', '改编建议', '视频链接', '参考链接', '图片数据', '图片缩略图', '视频文件', '参考数据', '创建时间', '更新时间'];
+
+  function buildCsvText(rows) {
+    return [CSV_HEADER, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+  }
+
   function downloadCsv(rows, filename) {
-    const header = ['ID', '热点话题', '来源', '笔记形式', '日期', '日期标签', '热度', '内容类型', '推荐星级', '内容简述', '改编建议', '视频链接', '参考链接', '图片数据', '图片缩略图', '视频文件', '参考数据', '创建时间', '更新时间'];
-    const lines = [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
-    downloadBlob(new Blob(['\ufeff' + lines], { type: 'text/csv;charset=utf-8' }), filename);
+    downloadBlob(new Blob(['\ufeff' + buildCsvText(rows)], { type: 'text/csv;charset=utf-8' }), filename);
   }
 
   function topicToExportRecord(topic) {
@@ -736,9 +753,159 @@
     };
   }
 
-  function downloadJson(topics, filename, scope) {
+  function crc32(bytes) {
+    if (!crc32.table) {
+      crc32.table = new Uint32Array(256);
+      for (let i = 0; i < 256; i += 1) {
+        let value = i;
+        for (let j = 0; j < 8; j += 1) {
+          value = value & 1 ? (0xedb88320 ^ (value >>> 1)) >>> 0 : value >>> 1;
+        }
+        crc32.table[i] = value;
+      }
+    }
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i += 1) {
+      crc = crc32.table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function zipDateTime(date) {
+    const value = date instanceof Date ? date : new Date();
+    return {
+      time: ((value.getHours() & 31) << 11) | ((value.getMinutes() & 63) << 5) | ((value.getSeconds() / 2) & 31),
+      date: (((value.getFullYear() - 1980) & 127) << 9) | (((value.getMonth() + 1) & 15) << 5) | (value.getDate() & 31),
+    };
+  }
+
+  function textBytes(text) {
+    return new TextEncoder().encode(String(text == null ? '' : text));
+  }
+
+  function dataUrlToBytes(value) {
+    const text = String(value || '');
+    const match = text.match(/^data:([^;,]+)?(;base64)?,(.*)$/is);
+    if (!match) return null;
+    const mime = String(match[1] || 'application/octet-stream').toLowerCase();
+    let binary;
+    try {
+      binary = match[2] ? atob(match[3]) : decodeURIComponent(match[3]);
+    } catch (error) {
+      return null;
+    }
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    let ext = 'img';
+    if (mime.indexOf('png') >= 0) ext = 'png';
+    else if (mime.indexOf('jpeg') >= 0 || mime.indexOf('jpg') >= 0) ext = 'jpg';
+    else if (mime.indexOf('gif') >= 0) ext = 'gif';
+    else if (mime.indexOf('webp') >= 0) ext = 'webp';
+    return { bytes, ext };
+  }
+
+  function safeFileName(value) {
+    return String(value || 'image').replace(/[\\/:*?"<>|\r\n]/g, '_').trim().slice(0, 60) || 'image';
+  }
+
+  function createZip(entries) {
+    const parts = [];
+    const central = [];
+    const stamp = zipDateTime(new Date());
+    let offset = 0;
+
+    entries.forEach(entry => {
+      const name = textBytes(entry.name);
+      const data = entry.data instanceof Uint8Array ? entry.data : textBytes(entry.data);
+      const crc = crc32(data);
+      const local = new Uint8Array(30 + name.length);
+      const localView = new DataView(local.buffer);
+      localView.setUint32(0, 0x04034b50, true);
+      localView.setUint16(4, 20, true);
+      localView.setUint16(6, 0x0800, true);
+      localView.setUint16(8, 0, true);
+      localView.setUint16(10, stamp.time, true);
+      localView.setUint16(12, stamp.date, true);
+      localView.setUint32(14, crc, true);
+      localView.setUint32(18, data.length, true);
+      localView.setUint32(22, data.length, true);
+      localView.setUint16(26, name.length, true);
+      localView.setUint16(28, 0, true);
+      local.set(name, 30);
+      parts.push(local, data);
+
+      const directory = new Uint8Array(46 + name.length);
+      const dirView = new DataView(directory.buffer);
+      dirView.setUint32(0, 0x02014b50, true);
+      dirView.setUint16(4, 20, true);
+      dirView.setUint16(6, 20, true);
+      dirView.setUint16(8, 0x0800, true);
+      dirView.setUint16(10, 0, true);
+      dirView.setUint16(12, stamp.time, true);
+      dirView.setUint16(14, stamp.date, true);
+      dirView.setUint32(16, crc, true);
+      dirView.setUint32(20, data.length, true);
+      dirView.setUint32(24, data.length, true);
+      dirView.setUint16(28, name.length, true);
+      dirView.setUint16(30, 0, true);
+      dirView.setUint16(32, 0, true);
+      dirView.setUint16(34, 0, true);
+      dirView.setUint16(36, 0, true);
+      dirView.setUint32(38, 0, true);
+      dirView.setUint32(42, offset, true);
+      directory.set(name, 46);
+      central.push(directory);
+      offset += local.length + data.length;
+    });
+
+    const centralSize = central.reduce((total, item) => total + item.length, 0);
+    const end = new Uint8Array(22);
+    const endView = new DataView(end.buffer);
+    endView.setUint32(0, 0x06054b50, true);
+    endView.setUint16(4, 0, true);
+    endView.setUint16(6, 0, true);
+    endView.setUint16(8, entries.length, true);
+    endView.setUint16(10, entries.length, true);
+    endView.setUint32(12, centralSize, true);
+    endView.setUint32(16, offset, true);
+    endView.setUint16(20, 0, true);
+
+    return new Blob([...parts, ...central, end], { type: 'application/zip' });
+  }
+
+  function buildImageEntries(topics) {
+    const entries = [];
+    const used = new Set();
+    topics.forEach((topic, topicIndex) => {
+      const record = topicToExportRecord(topic);
+      record.images.forEach((image, imageIndex) => {
+        const parsed = dataUrlToBytes(image.url);
+        if (!parsed) return;
+        const prefix = String(topicIndex + 1).padStart(2, '0') + '_' + safeFileName(record.topicName || 'topic');
+        let name = 'images/' + prefix + '_' + (imageIndex + 1) + '.' + parsed.ext;
+        let duplicate = 2;
+        while (used.has(name)) {
+          name = 'images/' + prefix + '_' + (imageIndex + 1) + '_' + duplicate + '.' + parsed.ext;
+          duplicate += 1;
+        }
+        used.add(name);
+        entries.push({ name, data: parsed.bytes });
+      });
+    });
+    return entries;
+  }
+
+  function downloadBackupZip(topics, filename, scope) {
     const payload = buildExportPayload(topics, scope);
-    downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), filename);
+    const csvText = '\ufeff' + buildCsvText(topics.map(topicToCsvRow));
+    const imageEntries = buildImageEntries(topics);
+    const entries = [
+      { name: 'hotspot-topics.json', data: textBytes(JSON.stringify(payload, null, 2)) },
+      { name: 'hotspot-topics.csv', data: textBytes(csvText) },
+      ...imageEntries,
+    ];
+    downloadBlob(createZip(entries), filename);
+    return imageEntries.length;
   }
 
   function exportTopics() {
@@ -747,8 +914,8 @@
       showToast('没有可导出的热点');
       return;
     }
-    downloadJson(filtered, '和平精英热点全量备份_' + new Date().toISOString().slice(0, 10) + '.json', '当前筛选');
-    showToast('已导出 ' + filtered.length + ' 条热点完整备份（含图片）');
+    const imageCount = downloadBackupZip(filtered, '和平精英热点全量备份_' + new Date().toISOString().slice(0, 10) + '.zip', '当前筛选');
+    showToast('已导出 ZIP：' + filtered.length + ' 条热点、' + imageCount + ' 张图片');
   }
 
   function exportTopicsCsv() {
@@ -771,8 +938,8 @@
       showToast('已导出 ' + topics.length + ' 条热点报告 CSV');
       return;
     }
-    downloadJson(topics, '和平精英热点报告_' + date + '.json', date);
-    showToast('已导出 ' + topics.length + ' 条热点完整报告（含图片）');
+    const imageCount = downloadBackupZip(topics, '和平精英热点报告_' + date + '.zip', date);
+    showToast('已导出 ZIP：' + topics.length + ' 条热点、' + imageCount + ' 张图片');
   }
 
   async function requestDelete(payload) {
