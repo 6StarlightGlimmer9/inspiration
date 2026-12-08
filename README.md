@@ -96,6 +96,7 @@ AI_API_KEY=你的密钥 AI_MODEL=hy4 npm start
 ### `GET /api/link-context?url=公开链接`
 
 服务端会跟随短链跳转，并针对 B站、抖音、快手、小红书和微信视频号尝试桌面页、移动页或分享页，读取公开页面的标题、描述、关键词，以及可见的播放、点赞、收藏、分享、评论、弹幕等数据，作为“页面可见信息”传给 AI。解析时会过滤站点通用文案；若页面需要登录、已失效或未公开内容数据，则返回 `fetched: false`，AI 只会做谨慎草案，不会编造互动数据。私有地址和本地地址会被拒绝。
+服务端会跟随短链跳转，并针对 B站、抖音、快手、小红书和微信视频号尝试桌面页、移动页或分享页，读取公开页面的标题、描述、关键词，以及可见的播放、点赞、收藏、分享、评论、弹幕等数据，作为“页面可见信息”传给 AI。解析时会过滤站点通用文案；若页面需要登录、已失效或未公开内容数据，则返回 `fetched: false`，AI 只会做谨慎草案，不会编造互动数据。私有地址和本地地址会被拒绝。
 
 ## WorkBuddy 云数据库
 
@@ -156,6 +157,9 @@ https://hottop.app-tencent.workbuddy.host/?sharecode=CBGP2NH6UP
 
 ### 重新部署步骤
 
+1. 在生效目录 `D:/glimhan/hottop` 修改源码（改完可同步回 `D:/glimhan/inspiration` 留档）。
+2. 改过前端 JS/CSS 时，给 `index.html` 里的资源引用换新查询版本号强制绕过缓存；`server.js` 已把静态资源 `Cache-Control` 设为 `no-cache`。
+3. 用「发布应用」从 `D:/glimhan/hottop` 发布；不要从 `D:/glimhan/inspiration` 发布。
 1. 在生效目录 `D:/glimhan/hottop` 修改源码（改完可同步回 `D:/glimhan/inspiration` 留档）。
 2. 改过前端 JS/CSS 时，给 `index.html` 里的资源引用换新查询版本号强制绕过缓存；`server.js` 已把静态资源 `Cache-Control` 设为 `no-cache`。
 3. 用「发布应用」从 `D:/glimhan/hottop` 发布；不要从 `D:/glimhan/inspiration` 发布。
