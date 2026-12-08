@@ -1,34 +1,35 @@
 (function () {
   'use strict';
 
-  var CFG = {
-    endpoint: 'https://hottop.app-tencent.workbuddy.host',
-    oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
-    publishableKey: 'wbpk_Z6t0ABjvXEgAfpJforjdXD_tp0cDqywusPEaahMJ9iuYARGGNqukE3T',
-  };
+  var CFG = window.APP_CONFIG;
+  var OAUTH_RELAY_BASE_URL = 'https://www.workbuddy.cn/v2/as/genie-baas/oauth';
+  if (!CFG || !CFG.cloudEndpoint || !CFG.publishableKey) {
+    window.CloudAdapter = { unavailable: true, reason: '缺少服务端云端配置（/config.js）' };
+    return;
+  }
 
   var TABLE = 'hotspot_topics';
   var ALLOWED_TAGS = ['搞笑', '整活', '攻略', '教程', '测评', '实况', '资讯', '剧情', '剪辑', '灵感', '其他'];
   var PLATFORMS = [
     { id: 'douyin', label: '抖音', hosts: ['douyin.com'] },
     { id: 'kuaishou', label: '快手', hosts: ['kuaishou.com'] },
-    { id: 'xiaohongshu', label: '小红书', hosts: ['xiaohongshu.com', 'xhslink.com'] },
+    { id: 'xiaohongshu', label: '小红书', hosts: ['xiaohongshu.com', 'xhslink.com', 'rednote.com'] },
     { id: 'bilibili', label: 'B站', hosts: ['bilibili.com', 'b23.tv'] },
     { id: 'wechat_channels', label: '微信视频号', hosts: ['weixin.qq.com'] },
   ];
   var SOURCE_ALIASES = {
-    douyin: 'douyin', '抖音': 'douyin', hot: 'douyin', video: 'douyin',
+    douyin: 'douyin', '抖音': 'douyin', hot: 'douyin', hotlist: 'douyin', '热榜': 'douyin', video: 'douyin', '视频': 'douyin',
     kuaishou: 'kuaishou', '快手': 'kuaishou',
     xhs: 'xiaohongshu', xiaohongshu: 'xiaohongshu', '小红书': 'xiaohongshu',
-    bilibili: 'bilibili', bili: 'bilibili', 'b站': 'bilibili',
-    wechat_channels: 'wechat_channels', wechat: 'wechat_channels', '视频号': 'wechat_channels',
+    bilibili: 'bilibili', bili: 'bilibili', 'b站': 'bilibili', '哔哩哔哩': 'bilibili',
+    wechat_channels: 'wechat_channels', wechat: 'wechat_channels', weixin: 'wechat_channels', '视频号': 'wechat_channels', '微信视频号': 'wechat_channels',
   };
 
   // 预设提示词：按团队常用结构分析视频，输出话题、热度数字与创作方向；不生成跨品类结合建议。
   var AI_ANALYZE_EXAMPLE = {
     topicName: '新宿决战雨爱版二创走红',
     heat: '1800w',
-    contentBrief: '【核心创作思路】👇\n把《雨爱》副歌与新宿决战高燃片段做情绪化混剪，卡点强、反差大，适合围绕“燃/虐/怀旧”做情绪向短视频。\n\n【内容创作方向建议】💡\n方向一：高燃卡点向\n按副歌鼓点切新宿决战高光镜头，前3秒先放最强爆炸画面，再倒叙铺垫冲突，结尾回到角色对视定格。\n方向二：情绪虐向\n截取角色告别片段配《雨爱》歌词，用慢放与字幕强化遗憾感，结尾抛“你最意难平的角色是谁”。\n方向三：二创盘点向\n整理“新宿决战”系列名场面，用同一 BGM 串联不同版本，做对比向合集。\n方向四：梗图吐槽向\n截取夸张表情与台词做表情包式切片，配热门评论文案，引导粉丝二创接龙。\n🔗参考视频：https://www.bilibili.com/video/BV1QC3G6DEKX',
+    contentBrief: '【核心创作思路】👇\n把《雨爱》副歌与新宿决战高燃片段做情绪化混剪，卡点强、反差大，适合围绕“燃/虐/怀旧”做情绪向短视频。\n\n【内容创作方向建议】💡\n方向一：高燃卡点向\n按副歌鼓点切新宿决战高光镜头，前3秒先放最强爆炸画面，再倒叙铺垫冲突，结尾回到角色对视定格。\n方向二：情绪虐向\n截取角色告别片段配《雨爱》歌词，用慢放与字幕强化遗憾感，结尾抛“你最意难平的角色是谁”。\n方向三：二创盘点向\n整理“新宿决战”系列名场面，用同一 BGM 串联不同版本，做对比向合集。\n方向四：梗图吐槽向\n截取夸张表情与台词做表情包式切片，配热门评论文案，引导粉丝二创接龙。',
   };
   var AI_ANALYZE_SYSTEM_PROMPT = [
     '你是热点视频分析助手。任务：只分析给定链接对应的公开视频本身，按团队常用结构产出可直接填写到热点表单的结果。不要输出任何跨品类改编或结合建议。',
@@ -69,8 +70,8 @@
   var cloud;
   try {
     cloud = WorkBuddyCloud.createWorkBuddyCloud({
-      endpoint: CFG.endpoint,
-      oauthRelayBaseUrl: CFG.oauthRelayBaseUrl,
+      endpoint: CFG.cloudEndpoint,
+      oauthRelayBaseUrl: OAUTH_RELAY_BASE_URL,
       publishableKey: CFG.publishableKey,
     });
   } catch (error) {
@@ -130,73 +131,51 @@
   }
 
   function rowToTopic(row) {
-    var d = String(row.date || today()).slice(0, 10);
+    var rawDate = String(row.date || '').slice(0, 10);
+    var parsedDate = new Date(rawDate + 'T00:00:00Z');
+    var d = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && !Number.isNaN(parsedDate.getTime())
+      && parsedDate.toISOString().slice(0, 10) === rawDate ? rawDate : today();
     return {
       id: row.id,
       topicName: row.topic_name || '',
       source: normalizeSource(row.source),
       noteFormat: row.note_format || '图文/视频皆可',
       date: d,
-      dateLabel: row.date_label || dateLabel(d),
+      dateLabel: dateLabel(d),
       heat: row.heat || '',
       authorTags: normalizeTags(parseArray(row.tags_json)),
-      recommendationRating: Number(row.recommendation_rating) >= 1 && Number(row.recommendation_rating) <= 5 ? Number(row.recommendation_rating) : null,
-      priorityRank: Number(row.priority_rank) > 0 ? Number(row.priority_rank) : null,
+      recommendationRating: Number.isInteger(Number(row.recommendation_rating)) && Number(row.recommendation_rating) >= 1 && Number(row.recommendation_rating) <= 5 ? Number(row.recommendation_rating) : null,
+      priorityRank: Number.isInteger(Number(row.priority_rank)) && Number(row.priority_rank) > 0 ? Number(row.priority_rank) : null,
       priorityReason: String(row.priority_reason || ''),
       contentBrief: row.content_brief || '',
       adaptation: row.adaptation || '',
       videoUrl: validUrl(row.video_url),
       refLinks: parseArray(row.ref_links_json).map(String).filter(Boolean),
       images: parseArray(row.images_json).filter(function (i) { return i && i.url; }).map(function (i) {
-        return { id: String(i.id || ''), url: String(i.url), thumbUrl: String(i.thumbUrl || '') };
+        return { id: String(i.id || ''), url: String(i.url), thumbUrl: String(i.thumbUrl || i.url || '') };
       }),
-      videoFiles: [],
-      refData: '',
       createdAt: row.created_at || '',
       updatedAt: row.updated_at || '',
     };
   }
 
-  function topicToRow(payload) {
-    var dateValue = clean(payload.date, 10);
-    var d = /^\d{4}-\d{2}-\d{2}$/.test(dateValue) ? dateValue : today();
-    var now = new Date().toISOString();
-    var tags = normalizeTags(payload.authorTags).slice(0, 12);
-    var refs = Array.isArray(payload.refLinks)
-      ? [...new Set(payload.refLinks.map(function (l) { return validUrl(l); }).filter(Boolean))].slice(0, 20)
-      : [];
-    var images = Array.isArray(payload.images)
-      ? payload.images.slice(0, 10).map(function (img) {
-          return {
-            id: clean(img && img.id, 80),
-            url: clean(img && img.url, 8000000),
-            thumbUrl: clean(img && img.thumbUrl, 8000000),
-          };
-        }).filter(function (img) { return img.url; })
-      : [];
-    var rating = Number(payload.recommendationRating);
-    var recommendationRating = Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null;
-    var rank = Number(payload.priorityRank);
-    var priorityRank = Number.isInteger(rank) && rank > 0 ? rank : null;
-    return {
-      id: 'hp-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2)),
-      topic_name: clean(payload.topicName, 120),
-      source: normalizeSource(payload.source),
-      note_format: ['视频', '图文', '图文/视频皆可'].indexOf(payload.noteFormat) >= 0 ? payload.noteFormat : '图文/视频皆可',
-      date: d,
-      heat: clean(payload.heat, 30),
-      tags_json: JSON.stringify(tags),
-      recommendation_rating: recommendationRating,
-      priority_rank: priorityRank,
-      priority_reason: clean(payload.priorityReason, 500),
-      content_brief: clean(payload.contentBrief, 2000),
-      adaptation: clean(payload.adaptation, 500),
-      video_url: validUrl(payload.videoUrl),
-      ref_links_json: JSON.stringify(refs),
-      images_json: JSON.stringify(images),
-      created_at: now,
-      updated_at: now,
-    };
+  async function requestWrite(path, method, payload) {
+    var response;
+    try {
+      response = await fetch(path, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {}),
+      });
+    } catch (error) {
+      throw new Error('无法连接服务端，请检查服务是否运行');
+    }
+    var data = {};
+    try { data = await response.json(); } catch (error) { data = {}; }
+    if (!response.ok) {
+      throw new Error((data && data.error) || ('写操作失败（HTTP ' + response.status + '）'));
+    }
+    return data || {};
   }
 
   async function getTopics() {
@@ -224,114 +203,59 @@
   }
 
   async function postTopic(payload) {
-    var row = topicToRow(payload);
-    var res = await cloud.database.from(TABLE).insert(row).select();
-    if (res.error) throw new Error(res.error.message || '发布热点失败');
-    return rowToTopic((res.data && res.data[0]) || row);
+    var data = await requestWrite('/api/topics', 'POST', payload);
+    if (!data.topic) throw new Error('发布热点失败');
+    return data.topic;
   }
 
   async function updateTopic(payload) {
     var id = clean(payload && payload.id, 120);
     if (!id) throw new Error('请提供要更新的热点 id');
-    var row = topicToRow(payload);
-    delete row.id;
-    row.created_at = clean(payload && payload.createdAt, 40) || row.created_at;
-    var res = await cloud.database.from(TABLE).update(row).eq('id', id);
-    if (res && res.error) throw new Error(res.error.message || '更新热点失败');
-    return rowToTopic(Object.assign({ id: id }, row));
+    var data = await requestWrite('/api/topics', 'PATCH', payload);
+    if (!data.topic) throw new Error('更新热点失败');
+    return data.topic;
   }
 
   async function deleteTopic(payload) {
-    var query = cloud.database.from(TABLE).delete();
-    if (payload.id) query = query.eq('id', clean(payload.id, 120));
-    else if (payload.date) query = query.eq('date', clean(payload.date, 10));
-    else throw new Error('请提供热点 id 或有效日期');
-    var res = await query.select();
-    if (res.error) throw new Error(res.error.message || '删除失败');
-    return (res.data || []).length;
-  }
-
-  function compareRows(a, b) {
-    return String(b.date || '').localeCompare(String(a.date || ''))
-      || String(b.created_at || '').localeCompare(String(a.created_at || ''))
-      || String(a.id || '').localeCompare(String(b.id || ''));
+    var data = await requestWrite('/api/topics', 'DELETE', payload);
+    return Number(data.deleted) || 0;
   }
 
   async function moveTopic(payload) {
     var id = clean(payload && payload.id, 120);
-    var delta = payload && payload.direction === 'up' ? -1 : (payload && payload.direction === 'down' ? 1 : 0);
-    if (!id || !delta) throw new Error('请提供热点 id 和移动方向');
-
-    var res = await cloud.database.from(TABLE)
-      .select('*')
-      .order('date', { ascending: false })
-      .order('created_at', { ascending: false });
-    if (res.error) throw new Error(res.error.message || '读取热点排序失败');
-
-    var rows = (res.data || []).slice().sort(compareRows);
-    var index = -1;
-    for (var i = 0; i < rows.length; i += 1) {
-      if (rows[i].id === id) { index = i; break; }
-    }
-    if (index < 0) throw new Error('没有找到要移动的热点');
-
-    var targetIndex = index + delta;
-    if (targetIndex < 0 || targetIndex >= rows.length || rows[targetIndex].date !== rows[index].date) {
-      return { moved: false, reason: delta < 0 ? '已经是当天第一条' : '已经是当天最后一条' };
-    }
-
-    var current = rows[index];
-    var target = rows[targetIndex];
-    var currentTime = String(current.created_at || '');
-    var targetTime = String(target.created_at || '');
-    var nextCurrentTime = targetTime;
-    var nextTargetTime = currentTime;
-    if (!nextCurrentTime || !nextTargetTime || nextCurrentTime === nextTargetTime) {
-      var base = Date.now();
-      var earlier = new Date(base).toISOString();
-      var later = new Date(base + 1).toISOString();
-      nextCurrentTime = delta < 0 ? later : earlier;
-      nextTargetTime = delta < 0 ? earlier : later;
-    }
-
-    var now = new Date().toISOString();
-    var updateCurrent = await cloud.database.from(TABLE)
-      .update({ created_at: nextCurrentTime, updated_at: now })
-      .eq('id', current.id);
-    if (updateCurrent && updateCurrent.error) throw new Error(updateCurrent.error.message || '移动失败');
-
-    var updateTarget = await cloud.database.from(TABLE)
-      .update({ created_at: nextTargetTime, updated_at: now })
-      .eq('id', target.id);
-    if (updateTarget && updateTarget.error) throw new Error(updateTarget.error.message || '移动失败');
-
-    return { moved: true, id: id, targetId: target.id, direction: delta };
+    var direction = payload && payload.direction;
+    if (!id || (direction !== 'up' && direction !== 'down')) throw new Error('请提供热点 id 和移动方向');
+    return await requestWrite('/api/topics/move', 'POST', { id: id, direction: direction });
   }
 
-  function fileToDataUrl(file, maxSize, quality) {
+  function decodeImage(file) {
     return new Promise(function (resolve) {
       var reader = new FileReader();
-      reader.onerror = function () { resolve(''); };
+      reader.onerror = function () { resolve(null); };
       reader.onload = function () {
         var img = new Image();
-        img.onerror = function () { resolve(''); };
-        img.onload = function () {
-          try {
-            var scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
-            var canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
-            canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
-            var ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/webp', quality));
-          } catch (error) { resolve(''); }
-        };
+        img.onerror = function () { resolve(null); };
+        img.onload = function () { resolve(img); };
         img.src = String(reader.result);
       };
       reader.readAsDataURL(file);
     });
+  }
+
+  function imageToDataUrl(img, maxSize, quality) {
+    try {
+      var scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/webp', quality);
+    } catch (error) {
+      return '';
+    }
   }
 
   async function uploadImages(files) {
@@ -341,12 +265,15 @@
     for (var i = 0; i < files.length; i += 1) {
       var file = files[i];
       var type = String(file.type || '').toLowerCase();
-      if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].indexOf(type) < 0) {
+      var allowedTypes = CFG.allowedImageTypes || [];
+      if (allowedTypes.indexOf(type) < 0) {
         throw new Error('仅支持 JPG / PNG / WEBP / GIF 图片');
       }
       if (file.size > 10 * 1024 * 1024) throw new Error('单张图片不能超过 10 MB');
-      var full = await fileToDataUrl(file, 1280, 0.82);
-      var thumb = await fileToDataUrl(file, 480, 0.72);
+      var img = await decodeImage(file);
+      if (!img) throw new Error('图片处理失败');
+      var full = imageToDataUrl(img, 1280, 0.82);
+      var thumb = imageToDataUrl(img, 480, 0.72);
       if (!full) throw new Error('图片处理失败');
       var key = 'img-' + Date.now() + '-' + i;
       images.push({ id: key, url: full, thumbUrl: thumb || full });

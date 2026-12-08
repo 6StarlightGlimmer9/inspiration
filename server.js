@@ -4,21 +4,47 @@
  * 和平精英 · 热点话题分析 —— 静态托管与 AI 代理服务
  *
  * 数据与图片使用 WorkBuddy 云服务，AI 由本服务服务端代理：
- *  - 数据库：public.hotspot_topics（cloud.database，前端 SDK 直连）
+ *  - 数据库：public.hotspot_topics（读取可由前端 SDK 直连，写入统一经服务端代理并校验）
  *  - AI：POST /api/ai 代理 tokenlink chat/completions，密钥只从环境变量读取
  *  - 页面上下文：GET /api/link-context 抓取公开页面标题/描述
- * 本服务负责静态托管与上述两个轻量接口。
+ *  - 热点写入：POST/PATCH/DELETE /api/topics、POST /api/topics/move
+ * 本服务负责静态托管、AI 代理、页面上下文与热点写代理。
  */
 
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const dns = require('node:dns');
+const net = require('node:net');
+const crypto = require('node:crypto');
+const { pipeline } = require('node:stream');
+const { promisify } = require('node:util');
 
+const dnsLookup = promisify(dns.lookup);
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const AI_API_URL = process.env.AI_API_URL || 'https://tokenlink.woa.com/openapi/v1/chat/completions';
 const AI_MODEL = process.env.AI_MODEL || 'hy4';
-const AI_API_KEY = process.env.AI_API_KEY || 'sk-30cc3494ce6c396a550b19bff3cf5f87d3670a27aea77972e47d8d42d7855360';
+const AI_API_KEY = process.env.AI_API_KEY;
+const CLOUD_ENDPOINT = process.env.CLOUD_ENDPOINT || 'https://hottop.app-tencent.workbuddy.host';
+const CLOUD_PUBLISHABLE_KEY = process.env.CLOUD_PUBLISHABLE_KEY || 'wbpk_Z6t0ABjvXEgAfpJforjdXD_tp0cDqywusPEaahMJ9iuYARGGNqukE3T';
+const CLOUD_ACCESS_KEY = process.env.CLOUD_ACCESS_KEY || CLOUD_PUBLISHABLE_KEY;
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const WRITE_RATE_LIMIT = Number(process.env.WRITE_RATE_LIMIT) || 10;
+const WRITE_BODY_LIMIT = 12 * 1024 * 1024;
+const AI_RATE_LIMIT = Number(process.env.AI_RATE_LIMIT) || 8;
+const LINK_RATE_LIMIT = Number(process.env.LINK_RATE_LIMIT) || 20;
+const RATE_WINDOW_MS = 60 * 1000;
+const MAX_PAGE_BYTES = 2 * 1024 * 1024;
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+const RATE_LIMITS = new Map();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -35,6 +61,431 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+function setSecurityHeaders(res) {
+  for (const name of Object.keys(SECURITY_HEADERS)) {
+    res.setHeader(name, SECURITY_HEADERS[name]);
+  }
+}
+
+function sendFile(filePath, res, status, headers) {
+  res.writeHead(status, headers);
+  pipeline(fs.createReadStream(filePath), res, (error) => {
+    if (!error) return;
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Internal Server Error');
+    }
+    res.destroy();
+  });
+}
+
+function getClientIp(req) {
+  return req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown';
+}
+
+function allowRequest(req, res, bucket, limit, windowMs) {
+  const now = Date.now();
+  const key = bucket + '|' + getClientIp(req);
+  let entry = RATE_LIMITS.get(key);
+  if (!entry || now - entry.start >= windowMs) {
+    entry = { start: now, count: 0 };
+    RATE_LIMITS.set(key, entry);
+  }
+  entry.count += 1;
+  if (entry.count > limit) {
+    sendJson(res, 429, { error: '请求过于频繁，请稍后重试' });
+    return false;
+  }
+  if (RATE_LIMITS.size > 2000) {
+    for (const [mapKey, mapValue] of RATE_LIMITS) {
+      if (now - mapValue.start >= windowMs) RATE_LIMITS.delete(mapKey);
+    }
+  }
+  return true;
+}
+
+function isPublicIp(address) {
+  const ip = String(address || '').toLowerCase();
+  if (ip.startsWith('::ffff:')) return isPublicIp(ip.slice(7));
+  if (ip === '::' || ip === '::1' || ip === '0.0.0.0') return false;
+  const version = net.isIP(ip);
+  if (version === 4) {
+    const parts = ip.split('.').map(Number);
+    if (parts[0] === 0 || parts[0] === 10 || parts[0] === 127 || parts[0] >= 224) return false;
+    if (parts[0] === 169 && parts[1] === 254) return false;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return false;
+    if (parts[0] === 192 && parts[1] === 168) return false;
+    if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return false;
+    return true;
+  }
+  if (version === 6) {
+    if (/^f[cd]/.test(ip)) return false;
+    if (/^fe[89ab]/.test(ip)) return false;
+    if (/^ff/.test(ip)) return false;
+    return true;
+  }
+  return false;
+}
+
+async function assertPublicHost(hostname) {
+  if (isBlockedHost(hostname)) throw new Error('不允许访问该地址');
+  let addresses;
+  try {
+    addresses = await dnsLookup(hostname, { all: true });
+  } catch (error) {
+    throw new Error('域名解析失败');
+  }
+  if (!addresses || !addresses.length || !addresses.every((item) => isPublicIp(item.address))) {
+    throw new Error('目标地址不在公网');
+  }
+}
+
+async function readTextWithLimit(response, limit) {
+  if (!response.body || !response.body.getReader) return response.text();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let received = 0;
+  for (;;) {
+    const result = await reader.read();
+    if (result.done) break;
+    received += result.value.byteLength;
+    if (received > limit) {
+      await reader.cancel();
+      throw new Error('响应内容过大');
+    }
+    text += decoder.decode(result.value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
+const TOPIC_TAGS = ['搞笑', '整活', '攻略', '教程', '测评', '实况', '资讯', '剧情', '剪辑', '灵感', '其他'];
+const NOTE_FORMATS = ['视频', '图文', '图文/视频皆可'];
+const SOURCE_VALUES = {
+  douyin: 'douyin', '抖音': 'douyin', hot: 'douyin', hotlist: 'douyin', '热榜': 'douyin', video: 'douyin', '视频': 'douyin',
+  kuaishou: 'kuaishou', '快手': 'kuaishou',
+  xhs: 'xiaohongshu', xiaohongshu: 'xiaohongshu', '小红书': 'xiaohongshu',
+  bilibili: 'bilibili', bili: 'bilibili', 'b站': 'bilibili', '哔哩哔哩': 'bilibili',
+  wechat_channels: 'wechat_channels', wechat: 'wechat_channels', weixin: 'wechat_channels', '视频号': 'wechat_channels', '微信视频号': 'wechat_channels',
+};
+
+function cleanString(value, maxLength) {
+  return String(value == null ? '' : value).trim().slice(0, maxLength || 200);
+}
+
+function todayString() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 10);
+}
+
+function isDateString(value) {
+  const text = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(text + 'T00:00:00Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
+}
+
+function validHttpUrl(value, maxLength) {
+  const text = cleanString(value, maxLength || 500);
+  if (!text) return '';
+  try {
+    const parsed = new URL(text);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+  } catch (error) {
+    return '';
+  }
+}
+
+function safeImageUrl(value) {
+  const text = cleanString(value, 500000);
+  if (!text) return '';
+  if (/^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(text)) return text;
+  return validHttpUrl(text, 500000);
+}
+
+function parseJsonArray(value) {
+  try {
+    const parsed = JSON.parse(value || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function canonicalSourceValue(source) {
+  const value = cleanString(source, 40).toLowerCase();
+  const latin = value.match(/[a-z_]+/);
+  if (latin && SOURCE_VALUES[latin[0]]) return SOURCE_VALUES[latin[0]];
+  return SOURCE_VALUES[value] || '';
+}
+
+function normalizeSourceValue(source) {
+  return canonicalSourceValue(source) || 'douyin';
+}
+
+function normalizeTagList(input) {
+  if (!Array.isArray(input)) return [];
+  const result = [];
+  for (const tag of input) {
+    const value = cleanString(tag, 30);
+    if (TOPIC_TAGS.includes(value) && !result.includes(value) && result.length < 12) result.push(value);
+  }
+  return result;
+}
+
+function normalizeTopicRow(payload, idValue, createdAtValue, existingRow) {
+  const dateValue = cleanString(payload && payload.date, 10);
+  const date = isDateString(dateValue) ? dateValue : todayString();
+  const rating = Number(payload && payload.recommendationRating);
+  const rankValue = payload && payload.priorityRank != null
+    ? payload.priorityRank
+    : (existingRow && existingRow.priority_rank);
+  const rank = Number(rankValue);
+  const reasonValue = payload && payload.priorityReason != null
+    ? payload.priorityReason
+    : (existingRow && existingRow.priority_reason);
+  const refs = Array.isArray(payload && payload.refLinks)
+    ? [...new Set(payload.refLinks.map((item) => validHttpUrl(item, 500)).filter(Boolean))].slice(0, 20)
+    : [];
+  const images = Array.isArray(payload && payload.images)
+    ? payload.images.slice(0, 10).map((image) => {
+        const url = safeImageUrl(image && image.url);
+        return {
+          id: cleanString(image && image.id, 80),
+          url,
+          thumbUrl: safeImageUrl(image && image.thumbUrl) || url,
+        };
+      }).filter((image) => image.url)
+    : [];
+  const now = new Date().toISOString();
+  const createdAt = cleanString(createdAtValue, 40) || cleanString(payload && payload.createdAt, 40);
+  const isIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(createdAt);
+  return {
+    id: cleanString(idValue || ('hp-' + crypto.randomUUID()), 120),
+    topic_name: cleanString(payload && payload.topicName, 120),
+    source: normalizeSourceValue(payload && payload.source),
+    note_format: NOTE_FORMATS.includes(payload && payload.noteFormat) ? payload.noteFormat : '图文/视频皆可',
+    date,
+    heat: cleanString(payload && payload.heat, 20),
+    tags_json: JSON.stringify(normalizeTagList(payload && payload.authorTags)),
+    recommendation_rating: Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
+    priority_rank: Number.isInteger(rank) && rank > 0 ? rank : null,
+    priority_reason: cleanString(reasonValue, 500),
+    content_brief: cleanString(payload && payload.contentBrief, 2000),
+    adaptation: cleanString(payload && payload.adaptation, 500),
+    video_url: validHttpUrl(payload && payload.videoUrl, 500),
+    ref_links_json: JSON.stringify(refs),
+    images_json: JSON.stringify(images),
+    created_at: isIso ? createdAt : now,
+    updated_at: now,
+  };
+}
+
+function validateTopicPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return '请求体格式无效';
+  if (!cleanString(payload.topicName, 120)) return '请填写热点话题';
+  if (String(payload.topicName || '').trim().length > 120) return '热点话题过长';
+  if (payload.date != null && !isDateString(cleanString(payload.date, 10))) return '日期格式无效';
+  if (!canonicalSourceValue(payload.source)) return '请选择有效的图片来源';
+  if (!NOTE_FORMATS.includes(payload.noteFormat)) return '请选择有效的内容形式';
+
+  const videoUrl = cleanString(payload.videoUrl, 500);
+  if (videoUrl && !validHttpUrl(videoUrl, 500)) return '视频链接仅支持 http/https';
+
+  if (Array.isArray(payload.refLinks)) {
+    if (payload.refLinks.length > 20) return '参考链接最多 20 条';
+    for (const link of payload.refLinks) {
+      const value = cleanString(link, 500);
+      if (value && !validHttpUrl(value, 500)) return '参考链接仅支持 http/https';
+    }
+  }
+
+  if (Array.isArray(payload.images)) {
+    if (payload.images.length > 10) return '图片最多 10 张';
+    for (const image of payload.images) {
+      if (!image || typeof image !== 'object') return '图片数据格式无效';
+      if (!safeImageUrl(image.url)) return '图片地址仅支持 http/https 或 base64 图片';
+      if (image.thumbUrl && !safeImageUrl(image.thumbUrl)) return '图片缩略图地址格式无效';
+    }
+  }
+  return '';
+}
+
+function rowToTopic(row) {
+  const date = isDateString(row && row.date) ? row.date : todayString();
+  const match = date.match(/(\d+)-(\d+)-(\d+)/);
+  const images = parseJsonArray(row && row.images_json)
+    .filter((image) => image && image.url)
+    .map((image) => ({
+      id: String(image.id || ''),
+      url: String(image.url),
+      thumbUrl: String(image.thumbUrl || image.url || ''),
+    }));
+  const rating = Number(row && row.recommendation_rating);
+  const rank = Number(row && row.priority_rank);
+  return {
+    id: String(row && row.id || ''),
+    topicName: String(row && row.topic_name || ''),
+    source: normalizeSourceValue(row && row.source),
+    noteFormat: String(row && row.note_format || '图文/视频皆可'),
+    date,
+    dateLabel: match ? parseInt(match[2], 10) + '月' + parseInt(match[3], 10) + '日' : date,
+    heat: String(row && row.heat || ''),
+    authorTags: normalizeTagList(parseJsonArray(row && row.tags_json)),
+    recommendationRating: Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
+    priorityRank: Number.isInteger(rank) && rank > 0 ? rank : null,
+    priorityReason: String(row && row.priority_reason || ''),
+    contentBrief: String(row && row.content_brief || ''),
+    adaptation: String(row && row.adaptation || ''),
+    videoUrl: validHttpUrl(row && row.video_url, 500),
+    refLinks: parseJsonArray(row && row.ref_links_json).map((item) => String(item)).filter(Boolean),
+    images,
+    createdAt: String(row && row.created_at || ''),
+    updatedAt: String(row && row.updated_at || ''),
+  };
+}
+
+async function cloudRest(method, pathAndQuery, body) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const base = CLOUD_ENDPOINT.replace(/\/+$/, '') + '/';
+    const url = new URL(pathAndQuery.replace(/^\/+/, ''), base);
+    const headers = {
+      'x-wb-webapp-access-key': CLOUD_ACCESS_KEY,
+      Accept: 'application/json',
+      Prefer: 'return=representation',
+    };
+    let bodyText;
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      bodyText = JSON.stringify(body);
+    }
+    const response = await fetch(url, { method, headers, body: bodyText, signal: controller.signal });
+    const text = await response.text();
+    if (!response.ok) throw new Error('云数据库请求失败（HTTP ' + response.status + '）');
+    if (!text) return [];
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      throw new Error('云数据库返回内容不是合法 JSON');
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function validTopicId(value) {
+  const id = cleanString(value, 120);
+  return /^[A-Za-z0-9_-]+$/.test(id) ? id : '';
+}
+
+async function handleTopicWrite(req, res, url) {
+  if (!['POST', 'PATCH', 'DELETE'].includes(req.method)) {
+    return sendJson(res, 405, { error: '方法不允许' });
+  }
+  if (!allowRequest(req, res, 'write', WRITE_RATE_LIMIT, RATE_WINDOW_MS)) return;
+
+  let body;
+  try {
+    body = await readJsonBody(req, WRITE_BODY_LIMIT);
+  } catch (error) {
+    return sendJson(res, 400, { error: error.message || '请求体解析失败' });
+  }
+
+  if (req.method === 'POST' || req.method === 'PATCH') {
+    const invalid = validateTopicPayload(body);
+    if (invalid) return sendJson(res, 400, { error: invalid });
+  }
+
+  const resource = '.cloud/database/rest/hotspot_topics';
+  try {
+    if (req.method === 'POST' && url.pathname === '/api/topics') {
+      const row = normalizeTopicRow(body);
+      const saved = await cloudRest('POST', resource, row);
+      return sendJson(res, 200, { topic: rowToTopic(saved[0] || row) });
+    }
+
+    if (req.method === 'PATCH' && url.pathname === '/api/topics') {
+      const id = validTopicId(body && body.id);
+      if (!id) return sendJson(res, 400, { error: '请提供有效的热点 id' });
+      const existing = await cloudRest('GET', resource + '?select=*&id=eq.' + encodeURIComponent(id));
+      if (!existing.length) return sendJson(res, 404, { error: '没有找到要更新的热点' });
+      const row = normalizeTopicRow(body, id, existing[0].created_at, existing[0]);
+      const saved = await cloudRest('PATCH', resource + '?id=eq.' + encodeURIComponent(id), row);
+      return sendJson(res, 200, { topic: rowToTopic(saved[0] || Object.assign({ id }, row)) });
+    }
+
+    if (req.method === 'DELETE' && url.pathname === '/api/topics') {
+      const id = validTopicId(body && body.id);
+      const date = cleanString(body && body.date, 10);
+      let query;
+      if (id) query = 'id=eq.' + encodeURIComponent(id);
+      else if (isDateString(date)) query = 'date=eq.' + encodeURIComponent(date);
+      else return sendJson(res, 400, { error: '请提供热点 id 或有效日期' });
+      const deleted = await cloudRest('DELETE', resource + '?' + query + '&select=*');
+      return sendJson(res, 200, { deleted: deleted.length });
+    }
+
+    return sendJson(res, 405, { error: '方法不允许' });
+  } catch (error) {
+    return sendJson(res, 502, { error: error.message || '写操作失败' });
+  }
+}
+
+function compareRows(a, b) {
+  return String(b.date || '').localeCompare(String(a.date || ''))
+    || String(b.created_at || '').localeCompare(String(a.created_at || ''))
+    || String(a.id || '').localeCompare(String(b.id || ''));
+}
+
+async function handleTopicMove(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: '方法不允许' });
+  if (!allowRequest(req, res, 'write', WRITE_RATE_LIMIT, RATE_WINDOW_MS)) return;
+
+  let body;
+  try {
+    body = await readJsonBody(req, 16 * 1024);
+  } catch (error) {
+    return sendJson(res, 400, { error: error.message || '请求体解析失败' });
+  }
+  const id = validTopicId(body && body.id);
+  const direction = body && body.direction === 'up' ? -1 : (body && body.direction === 'down' ? 1 : 0);
+  if (!id || !direction) return sendJson(res, 400, { error: '请提供热点 id 和移动方向' });
+
+  const resource = '.cloud/database/rest/hotspot_topics';
+  try {
+    const rows = (await cloudRest('GET', resource + '?select=*&order=date.desc,created_at.desc')).slice().sort(compareRows);
+    const index = rows.findIndex((row) => row.id === id);
+    if (index < 0) return sendJson(res, 404, { error: '没有找到要移动的热点' });
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= rows.length || rows[targetIndex].date !== rows[index].date) {
+      return sendJson(res, 200, { moved: false, reason: direction < 0 ? '已经是当天第一条' : '已经是当天最后一条' });
+    }
+
+    const current = rows[index];
+    const target = rows[targetIndex];
+    const currentTime = String(current.created_at || '');
+    const targetTime = String(target.created_at || '');
+    let nextCurrentTime = targetTime;
+    let nextTargetTime = currentTime;
+    if (!nextCurrentTime || !nextTargetTime || nextCurrentTime === nextTargetTime) {
+      const base = Date.now();
+      const earlier = new Date(base).toISOString();
+      const later = new Date(base + 1).toISOString();
+      nextCurrentTime = direction < 0 ? later : earlier;
+      nextTargetTime = direction < 0 ? earlier : later;
+    }
+    const now = new Date().toISOString();
+    await cloudRest('PATCH', resource + '?id=eq.' + encodeURIComponent(current.id), { created_at: nextCurrentTime, updated_at: now });
+    await cloudRest('PATCH', resource + '?id=eq.' + encodeURIComponent(target.id), { created_at: nextTargetTime, updated_at: now });
+    return sendJson(res, 200, { moved: true, id, targetId: target.id, direction });
+  } catch (error) {
+    return sendJson(res, 502, { error: error.message || '移动失败' });
+  }
+}
 
 function serveStatic(req, res) {
   let pathname = '/';
@@ -60,22 +511,28 @@ function serveStatic(req, res) {
     return res.end('Forbidden');
   }
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    // 未知路径回退到首页，便于单页访问
-    const fallback = path.join(PUBLIC_DIR, 'index.html');
-    if (!fs.existsSync(fallback)) {
-      res.writeHead(404);
+    const requestedExt = path.extname(file).toLowerCase();
+    if (requestedExt && requestedExt !== '.html') {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('Not found');
     }
-    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
-    return fs.createReadStream(fallback).pipe(res);
+    // 无扩展名的前端路由回退到首页
+    const fallback = path.join(PUBLIC_DIR, 'index.html');
+    if (!fs.existsSync(fallback)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Not found');
+    }
+    return sendFile(fallback, res, 200, {
+      'Content-Type': MIME['.html'],
+      'Cache-Control': 'no-cache',
+    });
   }
 
   const ext = path.extname(file).toLowerCase();
-  res.writeHead(200, {
+  return sendFile(file, res, 200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
   });
-  fs.createReadStream(file).pipe(res);
 }
 
 function sendJson(res, status, data) {
@@ -140,28 +597,23 @@ async function handleAi(req, res) {
 
   let body;
   try {
-    body = await readJsonBody(req);
+    body = await readJsonBody(req, 128 * 1024);
   } catch (error) {
     return sendJson(res, 400, { error: error.message || '请求体解析失败' });
   }
 
-  let messages = [];
   if (Array.isArray(body.messages)) {
-    messages = body.messages
-      .filter((item) => item && ['system', 'user', 'assistant'].includes(item.role)
-        && typeof item.content === 'string' && item.content.trim())
-      .map((item) => ({ role: item.role, content: item.content.slice(0, 20000) }));
-  } else {
-    if (typeof body.system === 'string' && body.system.trim()) {
-      messages.push({ role: 'system', content: body.system.slice(0, 20000) });
-    }
-    if (typeof body.user === 'string' && body.user.trim()) {
-      messages.push({ role: 'user', content: body.user.slice(0, 20000) });
-    }
+    return sendJson(res, 400, { error: '不支持自定义消息数组' });
   }
-  if (!messages.length) {
+  const system = typeof body.system === 'string' ? body.system.slice(0, 20000) : '';
+  const user = typeof body.user === 'string' ? body.user.slice(0, 20000) : '';
+  if (!system.trim() || !user.trim()) {
     return sendJson(res, 400, { error: '缺少有效的 AI 提问内容' });
   }
+  const messages = [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ];
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
@@ -177,16 +629,7 @@ async function handleAi(req, res) {
     });
     const text = await upstream.text();
     if (!upstream.ok) {
-      let detail = '';
-      try {
-        const parsed = JSON.parse(text);
-        detail = parsed && parsed.error && parsed.error.message ? String(parsed.error.message) : '';
-      } catch (error) {
-        detail = String(text || '').slice(0, 200);
-      }
-      return sendJson(res, 502, {
-        error: 'AI 上游请求失败（HTTP ' + upstream.status + '）' + (detail ? '：' + detail : ''),
-      });
+      return sendJson(res, 502, { error: 'AI 上游请求失败（HTTP ' + upstream.status + '）' });
     }
 
     let payload;
@@ -203,7 +646,7 @@ async function handleAi(req, res) {
   } catch (error) {
     const aborted = error && error.name === 'AbortError';
     return sendJson(res, 502, {
-      error: aborted ? 'AI 请求超时，请稍后重试' : 'AI 请求失败：' + (error && error.message ? error.message : '未知错误'),
+      error: aborted ? 'AI 请求超时，请稍后重试' : 'AI 请求失败，请稍后重试',
     });
   } finally {
     clearTimeout(timeout);
@@ -572,7 +1015,7 @@ function getPlatform(hostname) {
   if (host === 'douyin.com' || host.endsWith('.douyin.com') || host.endsWith('.iesdouyin.com')) return 'douyin';
   if (host === 'kuaishou.com' || host.endsWith('.kuaishou.com')) return 'kuaishou';
   if (host === 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com') || host === 'xhslink.com' || host.endsWith('.xhslink.com') || host === 'rednote.com') return 'xiaohongshu';
-  if (host === 'weixin.qq.com' || host.endsWith('.weixin.qq.com')) return 'wechat';
+  if (host === 'weixin.qq.com' || host.endsWith('.weixin.qq.com')) return 'wechat_channels';
   return '';
 }
 
@@ -645,6 +1088,13 @@ function buildUrlCandidates(original, finalHref) {
 async function fetchPage(href, userAgent, signal) {
   let current = href;
   for (let hop = 0; hop < 5; hop += 1) {
+    let currentUrl;
+    try {
+      currentUrl = new URL(current);
+    } catch (error) {
+      throw new Error('链接格式不正确');
+    }
+    await assertPublicHost(currentUrl.hostname);
     const response = await fetch(current, {
       headers: {
         'User-Agent': userAgent,
@@ -671,7 +1121,7 @@ async function fetchPage(href, userAgent, signal) {
     if (!/(text\/html|application\/xhtml\+xml|application\/json|text\/plain)/i.test(contentType)) {
       throw new Error('目标页面不是可读取的文本');
     }
-    const text = await response.text();
+    const text = await readTextWithLimit(response, MAX_PAGE_BYTES);
     return { text, finalUrl: current, contentType };
   }
   throw new Error('跳转次数过多');
@@ -733,6 +1183,7 @@ async function handleLinkContext(req, res, url) {
 }
 
 const server = http.createServer(async (req, res) => {
+  setSecurityHeaders(res);
   let url;
   try {
     url = new URL(req.url, 'http://localhost');
@@ -741,7 +1192,25 @@ const server = http.createServer(async (req, res) => {
     return res.end('Bad Request');
   }
 
+  if (url.pathname === '/config.js') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405);
+      return res.end('Method Not Allowed');
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/javascript; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end('window.APP_CONFIG=' + JSON.stringify({
+      cloudEndpoint: CLOUD_ENDPOINT,
+      publishableKey: CLOUD_PUBLISHABLE_KEY,
+      allowedImageTypes: ALLOWED_IMAGE_TYPES,
+    }) + ';');
+  }
+
   if (url.pathname === '/api/ai') {
+    if (!allowRequest(req, res, 'ai', AI_RATE_LIMIT, RATE_WINDOW_MS)) return;
     return handleAi(req, res);
   }
 
@@ -749,7 +1218,16 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') {
       return sendJson(res, 405, { fetched: false, error: '方法不允许' });
     }
+    if (!allowRequest(req, res, 'link', LINK_RATE_LIMIT, RATE_WINDOW_MS)) return;
     return handleLinkContext(req, res, url);
+  }
+
+  if (url.pathname === '/api/topics') {
+    return handleTopicWrite(req, res, url);
+  }
+
+  if (url.pathname === '/api/topics/move') {
+    return handleTopicMove(req, res);
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -761,4 +1239,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('静态服务已启动： http://0.0.0.0:' + PORT);
+  if (!AI_API_KEY) console.warn('警告：未配置 AI_API_KEY，/api/ai 将不可用');
 });

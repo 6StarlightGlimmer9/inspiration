@@ -4,7 +4,8 @@
   "private": true,
   "description": "和平精英 · 热点话题分析 —— 单端口 HTTP 服务",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/app.js && node --check public/cloud-adapter.js && node --check public/data.js"
   },
   "engines": {
     "node": ">=18"

@@ -7,13 +7,13 @@
 - **AI 灵感分析**：点击「AI 分析视频链接」后，服务端先抓取页面标题、描述、关键词和可见互动数据，再调用模型。AI 只填写三个字段：热点话题、热度、内容简述/方向拆解；其他字段由用户确认或根据链接本地识别。
 - **通用视频分析**：不限制上传内容必须来自和平精英；AI 只分析视频本身，不负责生成与和平精英的结合方案。
 - **热度估算**：优先根据播放量换算，缺失时综合点赞、收藏、分享、评论等数据估算，输出 `1800w` 这样的具体数字；页面未公开数据时给出保守估值。
-- **方向与拆解**：`contentBrief` 使用「核心创作思路 + 多方向建议」结构，包含 `视频内容`、`亮点拆解`、`可复用点`，不附加参考视频链接。
+- **方向与拆解**：`contentBrief` 使用「核心创作思路 + 多方向建议」结构（方向一到方向四），不附加参考视频链接。
 - **公开共创**：任何访问者都可以上传、编辑、删除热点；来源平台根据链接自动识别。
 - **内容管理**：按日期分组展示，支持内容类型筛选、搜索、日期筛选，以及当天内的上移/下移排序。
 - **五星推荐**：上传或编辑时可设置 1-5 星推荐程度；卡片显示星级，顶部和「五星推荐」标签页统计五星热点，导出中也会带上推荐星级。
 - **完整导出**：「导出全量」生成 ZIP 包，内含 `hotspot-topics.json`、`hotspot-topics.csv` 和 `images/` 目录中的真实图片文件，上传的 WebP 会作为独立文件导出，而不是只有 data URL 代码；「导出 CSV」仍生成可直接在表格软件打开的 CSV。日期分组也提供 ZIP 与 CSV 两种导出。
 - **图片支持**：支持多张图片上传、拖拽、粘贴、压缩为 WebP、点击大图预览；编辑热点时可保留、移除或追加图片。
-- **云端存储**：热点数据保存在 WorkBuddy 云数据库 `public.hotspot_topics`，图片随记录以 data URL 存储。
+- **云端存储**：热点数据保存在 WorkBuddy 云数据库 `public.hotspot_topics`，图片随记录以 data URL 或 http/https 地址存储。
 
 ## 页面结构
 
@@ -21,7 +21,7 @@
 - 工具栏：全部/最新/五星推荐切换、关键词搜索、日期筛选、导出全量 ZIP、导出 CSV、上传热点。
 - 内容类型：搞笑、整活、攻略、教程、测评、实况、资讯、剧情、剪辑、灵感、其他。
 - 日期分组：每组可导出当日全量 ZIP 或 CSV 报告，也可删除当天全部热点。
-- 热点卡片：话题标题、日期、来源与类型标签、热度、方向拆解、参考链接、图片，以及打开链接、编辑、上移/下移、删除操作。
+- 热点卡片：话题标题、日期、来源色条与内容类型标签、热度、方向拆解、参考链接、图片，以及打开链接、编辑、上移/下移、删除操作。
 
 ## 本地运行
 
@@ -96,28 +96,28 @@ AI_API_KEY=你的密钥 AI_MODEL=hy4 npm start
 ### `GET /api/link-context?url=公开链接`
 
 服务端会跟随短链跳转，并针对 B站、抖音、快手、小红书和微信视频号尝试桌面页、移动页或分享页，读取公开页面的标题、描述、关键词，以及可见的播放、点赞、收藏、分享、评论、弹幕等数据，作为“页面可见信息”传给 AI。解析时会过滤站点通用文案；若页面需要登录、已失效或未公开内容数据，则返回 `fetched: false`，AI 只会做谨慎草案，不会编造互动数据。私有地址和本地地址会被拒绝。
-服务端会跟随短链跳转，并针对 B站、抖音、快手、小红书和微信视频号尝试桌面页、移动页或分享页，读取公开页面的标题、描述、关键词，以及可见的播放、点赞、收藏、分享、评论、弹幕等数据，作为“页面可见信息”传给 AI。解析时会过滤站点通用文案；若页面需要登录、已失效或未公开内容数据，则返回 `fetched: false`，AI 只会做谨慎草案，不会编造互动数据。私有地址和本地地址会被拒绝。
 
 ## WorkBuddy 云数据库
 
-适配器位于 `public/cloud-adapter.js`，数据表为 `public.hotspot_topics`。当前功能需要匿名角色具备以下权限：
+数据表为 `public.hotspot_topics`。读取仍由 `public/cloud-adapter.js` 通过云 SDK 完成；发布、编辑、删除和当天排序已统一改为请求本站服务端代理：
 
-- `SELECT`：读取热点
-- `INSERT`：发布热点
-- `UPDATE`：编辑热点、当天排序
-- `DELETE`：删除单条或当天全部
+- `POST /api/topics`：发布
+- `PATCH /api/topics`：编辑
+- `DELETE /api/topics`：删除单条或指定日期全部
+- `POST /api/topics/move`：同日上移/下移
 
-如果编辑或上移/下移失败，请先在 WorkBuddy 控制台检查 `UPDATE` 策略。
+服务端会校验必填项、字段长度、来源/内容形式白名单、日期格式、http/https 链接与图片地址，并按标签白名单过滤非法标签，同时按 IP 限流。浏览器端不再直接调用 `INSERT / UPDATE / DELETE`；读取还需要匿名角色的 `SELECT` 权限。若写入失败，请先确认本服务已部署且 `/api/topics*` 可访问，再检查服务端 `CLOUD_ACCESS_KEY` 与云端权限。
 
-五星推荐使用 `recommendation_rating`（1-5）字段；历史数据中的 `priority_rank`、`priority_reason` 也会读取并导出。若云端表还没有这些列，请先在 WorkBuddy 控制台补建对应字段。
+五星推荐使用 `recommendation_rating`（1-5）字段；历史数据中的 `priority_rank`、`priority_reason` 会读取、在编辑保存时保留，并同时输出到 JSON/ZIP 与 CSV。若云端表还没有这些列，请先在 WorkBuddy 控制台补建对应字段。
 
 ## 主要文件
 
-- `server.js`：静态托管、页面信息抓取、AI 服务端代理。
+- `server.js`：静态托管、`/config.js` 云端配置下发、页面信息抓取、AI 代理与热点写代理。
 - `public/index.html`：页面结构与上传表单。
 - `public/app.js`：交互逻辑、卡片渲染、筛选、导出、编辑与排序。
 - `public/style.css`：视觉样式与响应式布局。
-- `public/cloud-adapter.js`：WorkBuddy 云数据库适配器，以及 AI 提示词与调用。
+- `public/cloud-adapter.js`：热点读取适配器、AI 提示词与调用；写入通过 `/api/topics*`。
+- `public/workbuddy-cloud-sdk.js`：本站同源托管的 WorkBuddy 云 SDK，避免外部 CDN 阻塞。
 - `public/data.js`：静态回退数据，正式数据来自云数据库。
 
 ## 线上部署（WorkBuddy）
@@ -148,25 +148,23 @@ https://hottop.app-tencent.workbuddy.host/?sharecode=CBGP2NH6UP
 
 新应用 `wbapp_Z6t0ABjvXEgAfpJforjdXD` 的云服务已激活并接入，站点可真正读写云数据库（不再走内置演示数据）：
 
-- `public/cloud-adapter.js` 的 `CFG` 已填入本应用的 `endpoint`（`https://hottop.app-tencent.workbuddy.host`）、`oauthRelayBaseUrl` 与 `publishableKey`（前端公钥，本身无权限，服务端强制 Origin 精确匹配）。**endpoint 必须随发布域名走；换应用或换域名都必须重新取 `publicConfig` 并更新此处，否则页面能开但数据读写会鉴权失败。**
-- 云数据库 `public.hotspot_topics` 已按 `topicToRow()` 字段建表（17 列：`id` 主键 TEXT，其余为 `topic_name`/`source`/`note_format`/`date`/`heat`/`tags_json`/`recommendation_rating`/`priority_rank`/`priority_reason`/`content_brief`/`adaptation`/`video_url`/`ref_links_json`/`images_json`/`created_at`/`updated_at`），并开启 RLS。
-- 因本站无需登录的公开共创库，`anon` 与 `authenticated` 均授予 `SELECT / INSERT / UPDATE / DELETE`，策略名 `hotspot_read_all` / `hotspot_insert_all` / `hotspot_update_all` / `hotspot_delete_all`（均为 `USING(true)` / `WITH CHECK(true)`）。已通过写入-读取往返验证连通。
-- `index.html` 本地资源引用版本号已升到 `?v=20261208d` 强制绕过缓存（改 JS 后务必再升版本号，否则浏览器/手机会用旧脚本，可能表现为加载异常）。
+- 云端配置已收口到服务端：页面先加载 `/config.js`，由 `server.js` 下发 `cloudEndpoint`、前端公钥 `publishableKey` 和图片类型白名单；`public/cloud-adapter.js` 不再硬编码这些值。配置来自环境变量 `CLOUD_ENDPOINT`、`CLOUD_PUBLISHABLE_KEY`；**换应用或换域名时只需改服务端这两个变量并重启，不要再改前端文件。**
+- 云数据库 `public.hotspot_topics` 仍按 17 列建表：`id` 主键 TEXT，其余为 `topic_name`/`source`/`note_format`/`date`/`heat`/`tags_json`/`recommendation_rating`/`priority_rank`/`priority_reason`/`content_brief`/`adaptation`/`video_url`/`ref_links_json`/`images_json`/`created_at`/`updated_at`，并开启 RLS（当前匿名策略见下一条）。
+- 写入已收口到 `server.js` 的 `/api/topics*`：前端只发经过表单校验的 payload，服务端再做字段白名单、长度、枚举、日期、URL 协议和限流校验后，用 `CLOUD_ACCESS_KEY` 代理调用云端 REST。未设置时它回退到 `CLOUD_PUBLISHABLE_KEY`，生产环境应显式配置服务端专用凭据。已通过 POST/PATCH/move/DELETE 往返验证并清理临时记录。
+- 注意：云端 RLS 目前仍对 `anon` / `authenticated` 开放 `SELECT / INSERT / UPDATE / DELETE`（策略 `hotspot_read_all` / `hotspot_insert_all` / `hotspot_update_all` / `hotspot_delete_all`，均为 `USING(true)` / `WITH CHECK(true)`）。服务端代理只收口了本站前端入口，并未撤销公钥直连 REST 的能力。若正式对外，应在 WorkBuddy 控制台收紧匿名写权限，仅保留服务端可用凭据的写入路径。
+- `index.html` 本地资源引用版本号已升到 `?v=20261208g` 强制绕过缓存（改 JS 后务必再升版本号，否则浏览器/手机会用旧脚本，可能表现为加载异常）。
 - **云 SDK 已改为本站同源托管**：`public/workbuddy-cloud-sdk.js`（71KB，取自 `@tencent-ai/workbuddy-cloud-sdk@dev` 的 IIFE 全局构建），`index.html` 从 `/workbuddy-cloud-sdk.js?v=...` 同步加载。原因是此前同步加载 jsdelivr CDN，国内手机网络下该 CDN 常超时，会阻塞后续所有 JS 导致白屏/一直转圈；同源托管后不再依赖外部 CDN。（analytics 脚本仍是 async 的 jsdelivr 引用，不阻塞渲染，保留。）
 - **旧应用云数据库的数据不会自动迁移**，新库初始为空；如需恢复历史热点，用旧应用的「导出全量」ZIP 导入。
 
 ### 重新部署步骤
 
 1. 在生效目录 `D:/glimhan/hottop` 修改源码（改完可同步回 `D:/glimhan/inspiration` 留档）。
-2. 改过前端 JS/CSS 时，给 `index.html` 里的资源引用换新查询版本号强制绕过缓存；`server.js` 已把静态资源 `Cache-Control` 设为 `no-cache`。
-3. 用「发布应用」从 `D:/glimhan/hottop` 发布；不要从 `D:/glimhan/inspiration` 发布。
-1. 在生效目录 `D:/glimhan/hottop` 修改源码（改完可同步回 `D:/glimhan/inspiration` 留档）。
-2. 改过前端 JS/CSS 时，给 `index.html` 里的资源引用换新查询版本号强制绕过缓存；`server.js` 已把静态资源 `Cache-Control` 设为 `no-cache`。
+2. 改过前端 JS/CSS 时，给 `index.html` 里的资源引用换新查询版本号强制绕过缓存；`server.js` 对非 HTML 静态资源使用长缓存，靠版本号更新，HTML 本身为 `no-cache`。
 3. 用「发布应用」从 `D:/glimhan/hottop` 发布；不要从 `D:/glimhan/inspiration` 发布。
 
 ### 常见故障
 
-- **打开显示「链接已失效」/ 手机电脑都加载不出来**：部署沙盒实例被停止或回收了（长时间无访问后可能发生），不是代码问题。从 `D:/glimhan/hottop` 用同一 `appId` 重新发布即可恢复；注意重新发布后域名可能变化（如从 `peacekeeper-hotspots-31821` 变为 `hottop`），此时须重新取 `publicConfig` 更新 `cloud-adapter.js` 的 `endpoint`，并升资源版本号，再发一次。
+- **打开显示「链接已失效」/ 手机电脑都加载不出来**：部署沙盒实例被停止或回收了（长时间无访问后可能发生），不是代码问题。从 `D:/glimhan/hottop` 用同一 `appId` 重新发布即可恢复；注意重新发布后域名可能变化（如从 `peacekeeper-hotspots-31821` 变为 `hottop`），此时须重新取 `publicConfig` 更新服务端的 `CLOUD_ENDPOINT` / `CLOUD_PUBLISHABLE_KEY` 环境变量，并升资源版本号，再发一次。
 - **手机白屏 / 一直转圈（电脑正常）**：多为外部 CDN 同步脚本在手机网络下超时阻塞。现已把云 SDK 改为同源 `public/workbuddy-cloud-sdk.js`，此问题应从根源消除。若仍出现，确认手机拿到的是最新版本（升资源版本号、清缓存或换无痕窗口）。
-- **手机能开首页但数据加载不出来 / 提示「云服务暂不可用，已加载内置演示数据」**：① 浏览器缓存了旧版 `cloud-adapter.js`（旧的 endpoint 或失效 key），升资源版本号（如 `?v=20261208d`）并强制刷新（手机清缓存或换无痕窗口）；② endpoint 与当前域名不匹配（Origin 精确匹配），重新取 `publicConfig` 更新。若仍失败，用 WorkBuddy 云服务的 inspect 确认应用状态，再用管理端 SQL 确认 `hotspot_topics` 表与 RLS 策略存在。
+- **手机能开首页但数据加载不出来 / 提示「云服务暂不可用，已加载内置演示数据」**：① 浏览器缓存了旧版 `cloud-adapter.js`，升资源版本号（如 `?v=20261208g`）并强制刷新（手机清缓存或换无痕窗口）；② 确认 `/config.js` 能正常返回，`CLOUD_ENDPOINT` / `CLOUD_PUBLISHABLE_KEY` 与当前应用匹配；③ 若仍失败，用 WorkBuddy 云服务的 inspect 确认应用状态，再用管理端 SQL 确认 `hotspot_topics` 表与 RLS 策略存在。
 - **AI 分析报错**：`server.js` 只从环境变量 `AI_API_KEY` 读取密钥；部署前必须配置该变量，否则 `/api/ai` 会返回未配置提示。前端只请求本站 `/api/ai`，不接触密钥。

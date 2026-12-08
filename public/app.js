@@ -3,6 +3,7 @@
 
   const FIXED_CATS = ['搞笑', '整活', '攻略', '教程', '测评', '实况', '资讯', '剧情', '剪辑', '灵感', '其他'];
   const MAX_IMAGES = 10;
+  const ALLOWED_IMAGE_TYPES = window.APP_CONFIG ? window.APP_CONFIG.allowedImageTypes : [];
   const PLATFORMS = [
     { id: 'douyin', label: '抖音' },
     { id: 'kuaishou', label: '快手' },
@@ -38,7 +39,6 @@
   let searchQ = '';
   let selDate = '';
   let searchTimer = null;
-  let dataSource = 'loading';
 
   let selectedTags = new Set();
   let selectedStar = 0;
@@ -110,6 +110,28 @@
     }
   }
 
+  function escapeAttr(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function safeAttrUrl(value, allowDataImage, allowBlob) {
+    const text = String(value == null ? '' : value).trim();
+    if (!text) return '';
+    if (allowDataImage && /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(text)) return text;
+    if (allowBlob && /^blob:/i.test(text)) return text;
+    try {
+      const url = new URL(text, window.location.href);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
   function extractUrls(text) {
     const raw = String(text || '');
     const matches = raw.match(/(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[^\s<>"'，,。；、！!]*)?/gi) || [];
@@ -156,19 +178,11 @@
       })) : [];
     const refLinks = Array.isArray(data.refLinks) ? data.refLinks.map(normalizeRefLink).filter(Boolean) : [];
     const authorTags = normalizeTags(data.authorTags);
-    const rawVideoFiles = Array.isArray(data.videoFiles) ? data.videoFiles : (Array.isArray(data.videoUrls) ? data.videoUrls : []);
-    const videoFiles = rawVideoFiles
-      .map(item => (typeof item === 'string' ? { url: item } : item))
-      .filter(item => item && item.url)
-      .map((item, videoIndex) => ({
-        id: String(item.id || 'vid-' + videoIndex + '-' + (data.id || 'topic')),
-        url: String(item.url),
-      }));
 
     return {
       id: String(data.id || 'topic-' + index + '-' + Date.now()),
-      topicName: String(data.topicName || data.title || ''),
-      source: normalizeSource(data.source != null ? data.source : data.platform),
+      topicName: String(data.topicName || ''),
+      source: normalizeSource(data.source),
       noteFormat: String(data.noteFormat || '图文/视频皆可'),
       date,
       dateLabel: data.dateLabel || formatDateLabel(date),
@@ -180,10 +194,8 @@
       videoUrl: firstUrl(data.videoUrl),
       refLinks,
       images,
-      videoFiles,
       priorityRank: Number.isInteger(rank) && rank > 0 ? rank : null,
       priorityReason: String(data.priorityReason || ''),
-      refData: String(data.refData || ''),
       createdAt: String(data.createdAt || ''),
       updatedAt: String(data.updatedAt || ''),
     };
@@ -225,11 +237,9 @@
       const payload = await window.CloudAdapter.getTopics();
       if (!Array.isArray(payload.topics)) throw new Error('热点数据格式不正确');
       DATA = normalizeData(payload);
-      dataSource = 'api';
     } catch (error) {
       console.warn('云服务不可用，使用内置演示数据：', error);
       DATA = normalizeData(window.HOTSPOT_DATA || {});
-      dataSource = 'demo';
       showToast('云服务暂不可用，已加载内置演示数据');
     } finally {
       $('loadingState').style.display = 'none';
@@ -345,7 +355,6 @@
         topic.adaptation.toLowerCase().includes(keyword) ||
         topic.heat.toLowerCase().includes(keyword) ||
         topic.videoUrl.toLowerCase().includes(keyword) ||
-        topic.videoFiles.map(video => video.url).join(' ').toLowerCase().includes(keyword) ||
         topic.authorTags.join(' ').toLowerCase().includes(keyword)
       );
     }
@@ -402,38 +411,31 @@
 
   function getCardLinks(topic) {
     const links = [];
-    const seen = new Set();
-    topic.videoFiles.forEach(video => {
-      if (!video.url || seen.has(video.url)) return;
-      seen.add(video.url);
-      links.push({ url: video.url, label: '打开链接', video: true });
-    });
-    if (topic.videoUrl && !seen.has(topic.videoUrl)) {
-      seen.add(topic.videoUrl);
-      links.push({ url: topic.videoUrl, label: '打开链接', video: true });
-    }
+    if (topic.videoUrl) links.push({ url: topic.videoUrl, label: '打开链接', video: true });
     return links.slice(0, 3);
   }
 
   function copyText(text) {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(text).then(() => showToast('已复制：' + text));
+      navigator.clipboard.writeText(text)
+        .then(() => showToast('已复制：' + text))
+        .catch(() => showToast('复制失败，请手动复制'));
       return;
     }
     const textarea = document.createElement('textarea');
     textarea.value = text;
     document.body.appendChild(textarea);
     textarea.select();
-    document.execCommand('copy');
+    const copied = document.execCommand('copy');
     document.body.removeChild(textarea);
-    showToast('已复制：' + text);
+    showToast(copied ? '已复制：' + text : '复制失败，请手动复制');
   }
 
   function renderImageLightbox() {
     if (lightboxImages.length === 0) return;
     const currentImage = lightboxImages[lightboxIndex] || lightboxImages[0];
     if (!currentImage) return;
-    $('imageLightboxImg').src = currentImage.url || '';
+    $('imageLightboxImg').src = safeAttrUrl(currentImage.url, true) || '';
     $('imageLightboxCounter').textContent = (lightboxIndex + 1) + ' / ' + lightboxImages.length;
     $('imageLightboxPrev').disabled = lightboxImages.length <= 1;
     $('imageLightboxNext').disabled = lightboxImages.length <= 1;
@@ -509,7 +511,7 @@
       const thumbs = topicImages.map((image, imageIndex) =>
         '<div class="topic-image-item">' +
           '<button class="topic-image-thumb" type="button" data-image-index="' + imageIndex + '" title="点击查看大图">' +
-            '<img src="' + esc(image.thumbUrl || image.url) + '" alt="热点图片" loading="lazy" decoding="async">' +
+            '<img src="' + escapeAttr(safeAttrUrl(image.thumbUrl || image.url, true)) + '" alt="热点图片" loading="lazy" decoding="async">' +
           '</button>' +
         '</div>'
       ).join('');
@@ -529,7 +531,7 @@
       briefHtml = '<ul class="card-points' + (collapsed ? ' collapsed' : '') + '" id="' + briefId + '">';
       points.forEach(point => { briefHtml += '<li>' + highlightKw(point) + '</li>'; });
       briefHtml += '</ul>';
-      if (collapsed) briefHtml += '<button class="expand-btn" data-target="' + briefId + '">展开</button>';
+      if (collapsed) briefHtml += '<button class="expand-btn" data-target="' + escapeAttr(briefId) + '">展开</button>';
     }
 
     const refLinks = getUniqueTopicLinks(topic);
@@ -537,7 +539,7 @@
       ? '<div class="card-ref-links"><div class="card-ref-title">参考链接</div><div class="card-ref-list">' +
         refLinks.map(url => {
           const label = url.length > 80 ? url.slice(0, 77) + '...' : url;
-          return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + SVG.link + ' <span>' + esc(label) + '</span></a>';
+          return '<a href="' + escapeAttr(safeAttrUrl(url)) + '" target="_blank" rel="noopener noreferrer">' + SVG.link + ' <span>' + esc(label) + '</span></a>';
         }).join('') +
         '</div></div>'
       : '';
@@ -545,21 +547,20 @@
     const cardLinks = getCardLinks(topic);
     const linksHtml = cardLinks.map(link => {
       if (link.video) {
-        return '<a class="card-open-link" href="' + esc(link.url) + '" target="_blank" rel="noopener">' + SVG.link + ' ' + link.label + '</a>';
+        return '<a class="card-open-link" href="' + escapeAttr(safeAttrUrl(link.url)) + '" target="_blank" rel="noopener noreferrer">' + SVG.link + ' ' + link.label + '</a>';
       }
-      return '<a href="' + esc(link.url) + '" target="_blank" rel="noopener">' + SVG.link + ' ' + link.label + '</a>';
+      return '<a href="' + escapeAttr(safeAttrUrl(link.url)) + '" target="_blank" rel="noopener noreferrer">' + SVG.link + ' ' + link.label + '</a>';
     }).join('');
     const dayTopics = DATA.topics.filter(item => item.date === topic.date);
     const dayIndex = dayTopics.findIndex(item => item.id === topic.id);
     const canMoveUp = dayIndex > 0;
     const canMoveDown = dayIndex >= 0 && dayIndex < dayTopics.length - 1;
     const moveHtml =
-      '<button class="card-open-link card-move-btn" type="button" data-move-direction="up" data-move-id="' + esc(topic.id) + '" title="上移" ' + (canMoveUp ? '' : 'disabled') + '>' + SVG.up + ' 上移</button>' +
-      '<button class="card-open-link card-move-btn" type="button" data-move-direction="down" data-move-id="' + esc(topic.id) + '" title="下移" ' + (canMoveDown ? '' : 'disabled') + '>' + SVG.down + ' 下移</button>';
-    const editHtml = '<button class="card-open-link card-edit-btn" type="button" data-edit-id="' + esc(topic.id) + '" title="编辑此热点">' + SVG.edit + ' 编辑</button>';
-    const deleteHtml = '<button class="card-open-link card-delete-btn" type="button" data-delete-id="' + esc(topic.id) + '" title="删除此热点">' + SVG.trash + ' 删除</button>';
+      '<button class="card-open-link card-move-btn" type="button" data-move-direction="up" data-move-id="' + escapeAttr(topic.id) + '" title="上移" ' + (canMoveUp ? '' : 'disabled') + '>' + SVG.up + ' 上移</button>' +
+      '<button class="card-open-link card-move-btn" type="button" data-move-direction="down" data-move-id="' + escapeAttr(topic.id) + '" title="下移" ' + (canMoveDown ? '' : 'disabled') + '>' + SVG.down + ' 下移</button>';
+    const editHtml = '<button class="card-open-link card-edit-btn" type="button" data-edit-id="' + escapeAttr(topic.id) + '" title="编辑此热点">' + SVG.edit + ' 编辑</button>';
+    const deleteHtml = '<button class="card-open-link card-delete-btn" type="button" data-delete-id="' + escapeAttr(topic.id) + '" title="删除此热点">' + SVG.trash + ' 删除</button>';
 
-    const refData = topic.refData ? '<span>' + esc(topic.refData) + '</span>' : '';
     const dateHtml = '<span class="card-date">' + esc(topic.dateLabel || topic.date) + '</span>';
     card.innerHTML =
       '<div class="card-source-stripe ' + stripeClass + '"></div>' +
@@ -570,7 +571,7 @@
         '<div class="card-tags">' + badge + tags + '</div>' +
         recommendationHtml + heatHtml + adaptationHtml + briefHtml + refLinksHtml + topicImageHtml + priorityHtml +
       '</div>' +
-      '<div class="card-footer"><span>' + refData + '</span><span class="footer-links">' + linksHtml + editHtml + moveHtml + deleteHtml + '</span></div>';
+      '<div class="card-footer"><span></span><span class="footer-links">' + linksHtml + editHtml + moveHtml + deleteHtml + '</span></div>';
 
     card.querySelector('.card-title').addEventListener('click', () => copyText(topic.topicName));
     card.querySelector('.card-edit-btn').addEventListener('click', () => {
@@ -637,10 +638,10 @@
       section.className = 'date-group';
       section.innerHTML =
         '<div class="date-header">' +
-          '<div class="date-title">' + formatDateLabel(date) + '</div>' +
+          '<div class="date-title">' + esc(formatDateLabel(date)) + '</div>' +
           '<div class="date-count">' + topics.length + ' 条热点</div>' +
           '<div class="date-actions">' +
-            '<button class="danger-btn date-delete" type="button" data-date="' + esc(date) + '" title="删除当天全部热点">' + SVG.trash + ' 删除当天</button>' +
+            '<button class="danger-btn date-delete" type="button" data-date="' + escapeAttr(date) + '" title="删除当天全部热点">' + SVG.trash + ' 删除当天</button>' +
             '<button class="date-report-link date-report-json" type="button">导出全量 ZIP</button>' +
             '<button class="date-report-link date-report-csv" type="button">导出 CSV</button>' +
           '</div>' +
@@ -671,7 +672,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const CSV_HEADER = ['ID', '热点话题', '来源', '笔记形式', '日期', '日期标签', '热度', '内容类型', '推荐星级', '内容简述', '改编建议', '视频链接', '参考链接', '图片数据', '图片缩略图', '视频文件', '参考数据', '创建时间', '更新时间'];
+  const CSV_HEADER = ['ID', '热点话题', '来源', '笔记形式', '日期', '日期标签', '热度', '内容类型', '推荐星级', '优先级排名', '优先级说明', '内容简述', '改编建议', '视频链接', '参考链接', '图片数据', '图片缩略图', '创建时间', '更新时间'];
 
   function buildCsvText(rows) {
     return [CSV_HEADER, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
@@ -683,7 +684,6 @@
 
   function topicToExportRecord(topic) {
     const images = Array.isArray(topic.images) ? topic.images : [];
-    const videoFiles = Array.isArray(topic.videoFiles) ? topic.videoFiles : [];
     return {
       id: String(topic.id || ''),
       topicName: String(topic.topicName || ''),
@@ -706,11 +706,6 @@
         url: String(image.url),
         thumbUrl: String(image.thumbUrl || ''),
       })),
-      videoFiles: videoFiles.filter(video => video && video.url).map(video => ({
-        id: String(video.id || ''),
-        url: String(video.url),
-      })),
-      refData: String(topic.refData || ''),
       createdAt: String(topic.createdAt || ''),
       updatedAt: String(topic.updatedAt || ''),
     };
@@ -728,14 +723,14 @@
       record.heat,
       record.authorTags.join('/'),
       record.recommendationRating ? record.recommendationRating + '星' : '',
+      record.priorityRank ? String(record.priorityRank) : '',
+      record.priorityReason.replace(/\n/g, ' | '),
       record.contentBrief.replace(/\n/g, ' | '),
       record.adaptation.replace(/\n/g, ' | '),
       record.videoUrl,
       record.refLinks.join(' '),
       record.images.map(image => image.url).join(' '),
       record.images.map(image => image.thumbUrl || image.url).join(' '),
-      record.videoFiles.map(video => video.url).join(' '),
-      record.refData.replace(/\n/g, ' | '),
       record.createdAt,
       record.updatedAt,
     ];
@@ -971,9 +966,9 @@
     if (ids.length === 0) return;
     if (!window.confirm('确定删除 ' + formatDateLabel(date) + ' 的全部 ' + ids.length + ' 条热点吗？此操作不可恢复。')) return;
     try {
-      await requestDelete({ date });
+      const deleted = await requestDelete({ date });
       applyDeleted(ids, date);
-      showToast('已删除 ' + ids.length + ' 条热点');
+      showToast('已删除 ' + (Number(deleted) || ids.length) + ' 条热点');
     } catch (error) {
       showToast(error.message || '删除失败，请稍后重试');
     }
@@ -1038,7 +1033,7 @@
       const item = document.createElement('div');
       item.className = 'preview-item';
       item.innerHTML =
-        '<img src="' + esc(image.thumbUrl || image.url) + '" alt="已有图片">' +
+        '<img src="' + escapeAttr(safeAttrUrl(image.thumbUrl || image.url, true)) + '" alt="已有图片">' +
         '<button class="preview-remove" type="button" aria-label="移除已有图片">×</button>';
       item.querySelector('.preview-remove').addEventListener('click', () => {
         editingImages.splice(index, 1);
@@ -1053,7 +1048,7 @@
       const item = document.createElement('div');
       item.className = 'preview-item';
       item.innerHTML =
-        '<img src="' + esc(url) + '" alt="' + esc(file.name) + '">' +
+        '<img src="' + escapeAttr(safeAttrUrl(url, false, true)) + '" alt="' + escapeAttr(file.name) + '">' +
         '<button class="preview-remove" type="button" aria-label="移除图片">×</button>';
       item.querySelector('.preview-remove').addEventListener('click', () => {
         selectedFiles.splice(index, 1);
@@ -1068,8 +1063,8 @@
     let added = 0;
 
     Array.from(files || []).forEach(file => {
-      if (!String(file.type || '').startsWith('image/')) {
-        errors.push('只能上传图片文件');
+      if (ALLOWED_IMAGE_TYPES.indexOf(String(file.type || '').toLowerCase()) < 0) {
+        errors.push('仅支持 JPG / PNG / WEBP / GIF 图片');
         return;
       }
       if (editingImages.length + selectedFiles.length >= MAX_IMAGES) {
@@ -1125,6 +1120,8 @@
     renderStarPicker();
     renderImagePreview();
     $('uploadTitle').textContent = '上传热点';
+    $('uploadSubmit').textContent = '发布热点';
+    $('fImages').accept = ALLOWED_IMAGE_TYPES.join(',');
     $('aiHint').textContent = '粘贴视频链接后点击 AI，自动填写热点话题、热度与方向拆解';
   }
 
@@ -1264,6 +1261,8 @@
       videoUrl,
       refLinks: extractUrls($('fRefLinks').value),
       images: editingImages.slice(),
+      priorityRank: editingTopic ? (editingTopic.priorityRank == null ? null : editingTopic.priorityRank) : null,
+      priorityReason: editingTopic ? String(editingTopic.priorityReason || '') : '',
     };
   }
 
@@ -1307,6 +1306,9 @@
         DATA.topics.unshift(saved);
         DATA.allAuthorTags = normalizeTags([...DATA.allAuthorTags, ...saved.authorTags]);
       }
+      DATA.topics.sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))
+        || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+        || String(a.id).localeCompare(String(b.id)));
       DATA.totalTopics = DATA.topics.length;
       DATA.lastUpdated = formatTimestamp(new Date().toISOString());
 

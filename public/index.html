@@ -7,14 +7,14 @@
 <meta name="description" content="和平精英热点话题分析平台，汇聚玩家手动上传的热点话题、热度趋势、内容方向与创作建议。人人可上传，一站式热点内容共创库。">
 <meta name="keywords" content="和平精英,热点话题,内容分析,热点上传,选题库,创作方向">
 <meta name="theme-color" content="#F5871F">
-<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@0.1.2/lib/analytics.global.js" integrity="sha384-LyPTz2b5ouK0guvsytRgEsTSlp6wDfHS835Od1BsOTOTaR8OwORMHVClkA0NJ3bR" crossorigin="anonymous"></script>
 <meta property="og:type" content="website">
 <meta property="og:title" content="和平精英 · 热点话题分析">
 <meta property="og:description" content="人人可上传的和平精英热点话题共创库，发现热点、分享灵感、沉淀内容方向。">
 <meta property="og:site_name" content="和平精英热点话题分析">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/style.css?v=20261208d">
+<link rel="stylesheet" href="/style.css?v=20261208g">
 </head>
 <body class="app-mode">
 
@@ -169,7 +169,7 @@
 
         <label class="field">
           <span class="field-label">热度</span>
-          <input class="field-input" name="heat" id="fHeat" type="text" maxlength="30" placeholder="选填，如 120万">
+          <input class="field-input" name="heat" id="fHeat" type="text" maxlength="20" placeholder="选填，如 1800w">
         </label>
 
         <div class="field full">
@@ -191,7 +191,7 @@
 
         <label class="field full">
           <span class="field-label">内容简述 / 方向拆解</span>
-          <textarea class="field-input" name="contentBrief" id="fBrief" rows="4" maxlength="2000" placeholder="每行一个方向，例如：&#10;方向一：亮点拆解与可借鉴点&#10;方向二：呈现形式与改编思路"></textarea>
+          <textarea class="field-input" name="contentBrief" id="fBrief" rows="4" maxlength="2000" placeholder="按 AI 输出结构填写：&#10;【核心创作思路】👇&#10;一段话概括视频看点与延展方向。&#10;&#10;【内容创作方向建议】💡&#10;方向一：高燃卡点向 —— 具体做法；&#10;方向二：情绪向 —— 具体做法。"></textarea>
         </label>
 
         <label class="field full">
@@ -207,10 +207,9 @@
         <label class="field full">
           <span class="field-label">热点图片（可多张，自动上传）</span>
           <div class="image-drop" id="imageDrop">
-            <input type="file" id="fImages" accept="image/*" multiple hidden>
+            <input type="file" id="fImages" multiple hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
             <div class="drop-text">点击选择、拖拽或粘贴图片</div>
-            <div class="drop-hint">支持 JPG / PNG / WEBP / GIF，也可按 Ctrl + V 粘贴截图</div>
             <div class="drop-hint">支持 JPG / PNG / WEBP / GIF，也可按 Ctrl + V 粘贴截图</div>
           </div>
           <div class="image-preview" id="imagePreview"></div>
@@ -243,9 +242,10 @@
   </div>
 </div>
 
-<script src="/workbuddy-cloud-sdk.js?v=20261208d"></script>
-<script src="/cloud-adapter.js?v=20261208d"></script>
-<script src="/data.js?v=20261208d"></script>
-<script src="/app.js?v=20261208d"></script>
+<script src="/config.js"></script>
+<script src="/workbuddy-cloud-sdk.js?v=20261208g"></script>
+<script src="/cloud-adapter.js?v=20261208g"></script>
+<script src="/data.js?v=20261208g"></script>
+<script src="/app.js?v=20261208g"></script>
 </body>
 </html>
