@@ -1120,7 +1120,7 @@
     renderStarPicker();
     renderImagePreview();
     $('uploadTitle').textContent = '上传热点';
-    $('uploadSubmit').textContent = '发布热点';
+    $('uploadSubmit').textContent = '上传热点';
     $('fImages').accept = ALLOWED_IMAGE_TYPES.join(',');
     $('aiHint').textContent = '粘贴视频链接后点击 AI，自动填写热点话题、热度与方向拆解';
   }
@@ -1174,8 +1174,8 @@
     $('fImages').disabled = submitting;
     $('aiGenerateBtn').disabled = submitting;
     $('uploadSubmit').textContent = submitting
-      ? (editingTopic ? '保存中...' : '发布中...')
-      : (editingTopic ? '保存修改' : '发布热点');
+      ? (editingTopic ? '保存中...' : '上传中...')
+      : (editingTopic ? '保存修改' : '上传热点');
   }
 
   function showUploadProgress(message) {
@@ -1295,7 +1295,7 @@
         payload.images = (payload.images || []).concat(uploaded);
       }
 
-      showUploadProgress(editingTopic ? '正在保存修改...' : '正在发布热点...');
+      showUploadProgress(editingTopic ? '正在保存修改...' : '正在上传热点...');
       const saved = await saveTopic(payload);
 
       if (editingTopic) {
@@ -1320,9 +1320,9 @@
       renderAll();
 
       closeUploadOverlay();
-      showToast((editingTopic ? '保存成功：' : '发布成功：') + saved.topicName);
+      showToast((editingTopic ? '保存成功：' : '上传成功：') + saved.topicName);
     } catch (error) {
-      showToast(error.message || (editingTopic ? '保存失败，请稍后重试' : '发布失败，请稍后重试'));
+      showToast(error.message || (editingTopic ? '保存失败，请稍后重试' : '上传失败，请稍后重试'));
     } finally {
       setSubmitting(false);
       hideUploadProgress();

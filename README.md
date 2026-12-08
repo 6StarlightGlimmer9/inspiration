@@ -152,7 +152,7 @@ https://hottop.app-tencent.workbuddy.host/?sharecode=CBGP2NH6UP
 - 云数据库 `public.hotspot_topics` 仍按 17 列建表：`id` 主键 TEXT，其余为 `topic_name`/`source`/`note_format`/`date`/`heat`/`tags_json`/`recommendation_rating`/`priority_rank`/`priority_reason`/`content_brief`/`adaptation`/`video_url`/`ref_links_json`/`images_json`/`created_at`/`updated_at`，并开启 RLS（当前匿名策略见下一条）。
 - 写入已收口到 `server.js` 的 `/api/topics*`：前端只发经过表单校验的 payload，服务端再做字段白名单、长度、枚举、日期、URL 协议和限流校验后，用 `CLOUD_ACCESS_KEY` 代理调用云端 REST。未设置时它回退到 `CLOUD_PUBLISHABLE_KEY`，生产环境应显式配置服务端专用凭据。已通过 POST/PATCH/move/DELETE 往返验证并清理临时记录。
 - 注意：云端 RLS 目前仍对 `anon` / `authenticated` 开放 `SELECT / INSERT / UPDATE / DELETE`（策略 `hotspot_read_all` / `hotspot_insert_all` / `hotspot_update_all` / `hotspot_delete_all`，均为 `USING(true)` / `WITH CHECK(true)`）。服务端代理只收口了本站前端入口，并未撤销公钥直连 REST 的能力。若正式对外，应在 WorkBuddy 控制台收紧匿名写权限，仅保留服务端可用凭据的写入路径。
-- `index.html` 本地资源引用版本号已升到 `?v=20261208g` 强制绕过缓存（改 JS 后务必再升版本号，否则浏览器/手机会用旧脚本，可能表现为加载异常）。
+- `index.html` 本地资源引用版本号已升到 `?v=20261208i` 强制绕过缓存（改 JS 后务必再升版本号，否则浏览器/手机会用旧脚本，可能表现为加载异常）。
 - **云 SDK 已改为本站同源托管**：`public/workbuddy-cloud-sdk.js`（71KB，取自 `@tencent-ai/workbuddy-cloud-sdk@dev` 的 IIFE 全局构建），`index.html` 从 `/workbuddy-cloud-sdk.js?v=...` 同步加载。原因是此前同步加载 jsdelivr CDN，国内手机网络下该 CDN 常超时，会阻塞后续所有 JS 导致白屏/一直转圈；同源托管后不再依赖外部 CDN。（analytics 脚本仍是 async 的 jsdelivr 引用，不阻塞渲染，保留。）
 - **旧应用云数据库的数据不会自动迁移**，新库初始为空；如需恢复历史热点，用旧应用的「导出全量」ZIP 导入。
 
@@ -166,5 +166,5 @@ https://hottop.app-tencent.workbuddy.host/?sharecode=CBGP2NH6UP
 
 - **打开显示「链接已失效」/ 手机电脑都加载不出来**：部署沙盒实例被停止或回收了（长时间无访问后可能发生），不是代码问题。从 `D:/glimhan/hottop` 用同一 `appId` 重新发布即可恢复；注意重新发布后域名可能变化（如从 `peacekeeper-hotspots-31821` 变为 `hottop`），此时须重新取 `publicConfig` 更新服务端的 `CLOUD_ENDPOINT` / `CLOUD_PUBLISHABLE_KEY` 环境变量，并升资源版本号，再发一次。
 - **手机白屏 / 一直转圈（电脑正常）**：多为外部 CDN 同步脚本在手机网络下超时阻塞。现已把云 SDK 改为同源 `public/workbuddy-cloud-sdk.js`，此问题应从根源消除。若仍出现，确认手机拿到的是最新版本（升资源版本号、清缓存或换无痕窗口）。
-- **手机能开首页但数据加载不出来 / 提示「云服务暂不可用，已加载内置演示数据」**：① 浏览器缓存了旧版 `cloud-adapter.js`，升资源版本号（如 `?v=20261208g`）并强制刷新（手机清缓存或换无痕窗口）；② 确认 `/config.js` 能正常返回，`CLOUD_ENDPOINT` / `CLOUD_PUBLISHABLE_KEY` 与当前应用匹配；③ 若仍失败，用 WorkBuddy 云服务的 inspect 确认应用状态，再用管理端 SQL 确认 `hotspot_topics` 表与 RLS 策略存在。
+- **手机能开首页但数据加载不出来 / 提示「云服务暂不可用，已加载内置演示数据」**：① 浏览器缓存了旧版 `cloud-adapter.js`，升资源版本号（如 `?v=20261208i`）并强制刷新（手机清缓存或换无痕窗口）；② 确认 `/config.js` 能正常返回，`CLOUD_ENDPOINT` / `CLOUD_PUBLISHABLE_KEY` 与当前应用匹配；③ 若仍失败，用 WorkBuddy 云服务的 inspect 确认应用状态，再用管理端 SQL 确认 `hotspot_topics` 表与 RLS 策略存在。
 - **AI 分析报错**：`server.js` 只从环境变量 `AI_API_KEY` 读取密钥；部署前必须配置该变量，否则 `/api/ai` 会返回未配置提示。前端只请求本站 `/api/ai`，不接触密钥。

@@ -1438,50 +1438,7 @@ body::before {
   font-variant-numeric: tabular-nums;
 }
 
-/* 所有按钮统一为橙黄色系 */
-.tb-btn, .filter-tag, .tag-option, .card-open-link, .card-edit-btn, .card-order-btn,
-.ai-btn, .btn-ghost, .date-report-link, .clear-filters, .expand-btn, .topic-image-upload-btn {
-  border-color: rgba(249,115,22,.32) !important;
-  background: #FFF7ED !important;
-  color: #B45309 !important;
-}
-.tb-btn:hover, .filter-tag:hover, .tag-option:hover, .card-open-link:hover,
-.card-edit-btn:hover, .card-order-btn:hover, .ai-btn:hover, .btn-ghost:hover,
-.date-report-link:hover, .clear-filters:hover, .expand-btn:hover, .topic-image-upload-btn:hover {
-  background: linear-gradient(135deg, #F97316, #FBBF24) !important;
-  border-color: transparent !important;
-  color: #fff !important;
-}
-.tab-btn { color: #B45309 !important; }
-.tab-btn:hover { background: #FFF7ED !important; color: #B45309 !important; }
-.tab-btn.active, .filter-tag.active, .tag-option.active {
-  background: linear-gradient(135deg, #F97316, #FBBF24) !important;
-  border-color: transparent !important;
-  color: #fff !important;
-}
-.tb-btn.upload-btn, .btn-primary, .empty-upload {
-  background: linear-gradient(135deg, #F97316, #FBBF24) !important;
-  border-color: transparent !important;
-  color: #fff !important;
-}
-.tb-btn.upload-btn:hover, .btn-primary:hover, .empty-upload:hover { filter: brightness(1.06); }
-.danger-btn, .card-delete-btn, .topic-image-remove-btn, .preview-remove,
-.upload-dialog-close, .image-lightbox-close, .image-lightbox-nav {
-  border: 1px solid rgba(249,115,22,.32) !important;
-  background: #FFF7ED !important;
-  color: #B45309 !important;
-}
-.danger-btn:hover, .card-delete-btn:hover, .topic-image-remove-btn:hover,
-.preview-remove:hover, .upload-dialog-close:hover, .image-lightbox-close:hover, .image-lightbox-nav:hover {
-  background: linear-gradient(135deg, #F97316, #FBBF24) !important;
-  border-color: transparent !important;
-  color: #fff !important;
-}
-.tb-btn:disabled, .btn-primary:disabled, .ai-btn:disabled, .card-open-link:disabled {
-  opacity: .42;
-  cursor: not-allowed;
-  filter: none;
-}
+/* 旧版“所有按钮强制统一”块已移除；按钮视觉统一在文件末尾的按钮视觉体系中定义。 */
 
 @media (max-width: 640px) {
   .platform-stats { flex-basis: 100%; }
@@ -1490,13 +1447,17 @@ body::before {
 }
 
 /* ===== 卡片图片放大、按钮单行、日期导出按钮美化 ===== */
-.topic-image-panel { padding: 16px 18px !important; }
+.topic-image-panel {
+  position: relative;
+  padding: 8px !important;
+}
 .topic-image-grid {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) !important;
-  gap: 14px !important;
+  gap: 8px !important;
+  margin-bottom: 0 !important;
 }
 .topic-image-grid .topic-image-item:only-child { max-width: 420px; }
-.topic-image-thumb { width: 100% !important; aspect-ratio: 16 / 10 !important; border-radius: 16px !important; }
+.topic-image-thumb { width: 100% !important; aspect-ratio: 16 / 10 !important; border-radius: 12px !important; }
 .topic-image-thumb img { object-fit: cover; }
 
 .card-footer { flex-wrap: nowrap !important; gap: 8px; }
@@ -1538,24 +1499,32 @@ body::before {
 /* ===== 图片展开、文字展开文案与上传弹窗滚动 ===== */
 .topic-image-grid.collapsed .topic-image-item:nth-child(n+2) { display: none; }
 .image-expand-btn {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-top: 10px;
-  padding: 4px 12px;
-  border: 1px solid rgba(249,115,22,.32);
-  border-radius: 999px;
-  background: #FFF7ED;
-  color: #B45309;
+  margin-top: 0;
+  padding: 5px 10px;
+  border: 1px solid;
+  border-radius: 8px;
+  background: rgba(255,247,237,.88) !important;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: .2px;
   cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 4px 10px rgba(15,23,42,.14);
   transition: all .15s ease;
 }
 .image-expand-btn:hover {
-  background: linear-gradient(135deg, #F97316, #FBBF24);
-  border-color: transparent;
-  color: #fff;
+  background: linear-gradient(135deg, #F97316, #FBBF24) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 16px rgba(249,115,22,.25);
+  transform: translateY(-1px);
 }
 
 .upload-dialog {
@@ -1585,3 +1554,290 @@ body::before {
 }
 .upload-form::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 .upload-dialog::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+/* ===== 按钮视觉体系：保留橙黄主题，区分主次与层级 ===== */
+:root {
+  --btn-orange: #F97316;
+  --btn-orange-deep: #EA580C;
+  --btn-orange-soft: #FFF7ED;
+  --btn-orange-ink: #B45309;
+  --btn-orange-line: rgba(249,115,22,.28);
+  --btn-radius: 10px;
+}
+
+/* 基础按钮：浅橙描边，统一圆角与过渡 */
+.tb-btn, .filter-tag, .tag-option, .tab-btn, .card-open-link, .card-edit-btn,
+.card-move-btn, .card-delete-btn, .danger-btn, .date-report-link, .clear-filters,
+.expand-btn, .image-expand-btn, .ai-btn, .btn-ghost, .topic-image-upload-btn,
+.card-order-btn {
+  border: 1px solid var(--btn-orange-line) !important;
+  border-radius: var(--btn-radius) !important;
+  background: var(--btn-orange-soft) !important;
+  color: var(--btn-orange-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: background .18s ease, border-color .18s ease, color .18s ease,
+              box-shadow .18s ease, transform .18s ease !important;
+}
+
+/* 悬停：柔和加深，不再全部跳成同一条渐变 */
+.tb-btn:hover, .filter-tag:not(.active):hover, .tag-option:not(.active):hover,
+.tab-btn:not(.active):hover, .card-open-link:hover, .card-edit-btn:hover,
+.card-move-btn:hover, .card-delete-btn:hover, .danger-btn:hover,
+.date-report-link:hover, .clear-filters:hover, .expand-btn:hover,
+.image-expand-btn:hover, .ai-btn:hover, .btn-ghost:hover,
+.topic-image-upload-btn:hover, .card-order-btn:hover {
+  background: #FFEDD5 !important;
+  border-color: rgba(249,115,22,.48) !important;
+  color: #9A3412 !important;
+  box-shadow: 0 4px 10px rgba(249,115,22,.12) !important;
+  transform: translateY(-1px);
+}
+
+/* 选中态：实心橙黄渐变，区别于普通悬停 */
+.tab-btn.active, .filter-tag.active, .tag-option.active {
+  border-color: transparent !important;
+  background: linear-gradient(135deg, var(--btn-orange), var(--btn-orange-deep) 55%, #FBBF24) !important;
+  color: #fff !important;
+  box-shadow: 0 5px 14px rgba(249,115,22,.24) !important;
+}
+
+/* 主操作：上传热点 / 保存修改 / AI 空状态，全站唯一强权重 */
+.tb-btn.upload-btn, .btn-primary, .empty-upload {
+  border-color: transparent !important;
+  border-radius: 12px !important;
+  background: linear-gradient(135deg, var(--btn-orange-deep), var(--btn-orange) 55%, #FBBF24) !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 8px 20px rgba(249,115,22,.28) !important;
+  transition: background .18s ease, box-shadow .18s ease, transform .18s ease !important;
+}
+.tb-btn.upload-btn:hover, .btn-primary:hover, .empty-upload:hover {
+  background: linear-gradient(135deg, #C2410C, var(--btn-orange-deep) 55%, var(--btn-orange)) !important;
+  color: #fff !important;
+  box-shadow: 0 10px 24px rgba(249,115,22,.32) !important;
+  transform: translateY(-1px);
+}
+
+/* 文字型操作：去掉胶囊底色，保持正文节奏 */
+.clear-filters, .expand-btn {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 4px 8px !important;
+}
+.clear-filters:hover, .expand-btn:hover {
+  background: var(--btn-orange-soft) !important;
+  border-color: var(--btn-orange-line) !important;
+}
+
+/* 卡片底栏：统一尺寸，避免参差不齐 */
+.card-open-link, .card-edit-btn, .card-move-btn, .card-delete-btn {
+  padding: 5px 9px !important;
+  border-radius: 9px !important;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  gap: 4px !important;
+}
+.card-footer a:not(.card-open-link) {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border: 1px solid var(--btn-orange-line);
+  border-radius: 9px;
+  background: var(--btn-orange-soft);
+  color: var(--btn-orange-ink);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* 缩略图浮层按钮：保留轻微透明 */
+.image-expand-btn {
+  background: rgba(255,247,237,.88) !important;
+}
+
+/* 弹窗与图标按钮：保持可读性，悬停回到橙黄主题 */
+.upload-dialog-close {
+  border-color: var(--btn-orange-line) !important;
+  background: var(--btn-orange-soft) !important;
+  color: var(--btn-orange-ink) !important;
+}
+.preview-remove, .image-lightbox-close, .image-lightbox-nav {
+  border-color: rgba(255,255,255,.22) !important;
+  background: rgba(17,24,39,.62) !important;
+  color: #fff !important;
+}
+.preview-remove:hover, .image-lightbox-close:hover, .image-lightbox-nav:hover {
+  background: linear-gradient(135deg, var(--btn-orange-deep), var(--btn-orange)) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+}
+
+/* 输入与下拉的聚焦反馈跟随主题 */
+.search-box input:focus, .date-select:focus, .field-input:focus {
+  border-color: var(--btn-orange) !important;
+  box-shadow: 0 0 0 4px rgba(249,115,22,.12) !important;
+}
+
+/* 统一焦点与禁用反馈 */
+button:focus-visible, a:focus-visible, select:focus-visible {
+  outline: 2px solid rgba(249,115,22,.45) !important;
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: .45 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* ===== 按钮间距与质感增强：避免贴边，增加光影与微动效 ===== */
+.toolbar {
+  padding: 14px 18px !important;
+  gap: 14px !important;
+}
+.tab-group {
+  padding: 5px !important;
+  gap: 6px !important;
+}
+.toolbar-right { gap: 10px !important; }
+.filter-bar {
+  padding: 12px 18px !important;
+  gap: 10px !important;
+}
+.date-header {
+  padding: 16px 22px !important;
+  gap: 12px !important;
+  border-radius: 14px;
+}
+.card-footer { padding: 12px 22px !important; }
+.footer-links { gap: 8px !important; }
+.form-actions {
+  padding: 18px 24px 4px !important;
+  gap: 12px !important;
+}
+.image-expand-btn {
+  right: 16px !important;
+  bottom: 16px !important;
+}
+
+/* 次按钮：增加内高光与轻微立体感 */
+.tb-btn, .filter-tag, .tag-option, .tab-btn, .card-open-link, .card-edit-btn,
+.card-move-btn, .card-delete-btn, .danger-btn, .date-report-link, .ai-btn,
+.btn-ghost, .topic-image-upload-btn, .card-order-btn {
+  background: linear-gradient(180deg, #FFFDF9 0%, #FFF3E4 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 2px 6px rgba(15,23,42,.04) !important;
+}
+.tb-btn:hover, .filter-tag:not(.active):hover, .tag-option:not(.active):hover,
+.tab-btn:not(.active):hover, .card-open-link:hover, .card-edit-btn:hover,
+.card-move-btn:hover, .card-delete-btn:hover, .danger-btn:hover,
+.date-report-link:hover, .ai-btn:hover, .btn-ghost:hover {
+  background: linear-gradient(180deg, #FFF7ED 0%, #FFE7CC 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 6px 14px rgba(249,115,22,.16) !important;
+}
+
+/* 选中态与主按钮：内高光 + 更明确的浮起阴影 */
+.tab-btn.active, .filter-tag.active, .tag-option.active,
+.tb-btn.upload-btn, .btn-primary, .empty-upload {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.38), 0 8px 20px rgba(249,115,22,.28) !important;
+}
+
+/* 主按钮高光扫过效果 */
+.tb-btn.upload-btn, .btn-primary, .empty-upload {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.tb-btn.upload-btn::after, .btn-primary::after, .empty-upload::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.42), transparent);
+  transform: skewX(-22deg);
+  transition: left .55s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+.tb-btn.upload-btn:hover::after, .btn-primary:hover::after, .empty-upload:hover::after {
+  left: 120%;
+}
+
+/* 文字型操作：悬停时出现流动下划线 */
+.clear-filters, .expand-btn {
+  position: relative;
+  border-radius: 8px !important;
+}
+.clear-filters::after, .expand-btn::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(249,115,22,.75), transparent);
+  transform: scaleX(0);
+  transition: transform .22s ease;
+}
+.clear-filters:hover::after, .expand-btn:hover::after { transform: scaleX(1); }
+
+/* 按压反馈：轻微下压 */
+.tb-btn:active:not(:disabled), .filter-tag:active, .tag-option:active, .tab-btn:active,
+.card-open-link:active, .card-edit-btn:active, .card-move-btn:active, .card-delete-btn:active,
+.date-report-link:active, .danger-btn:active, .btn-ghost:active, .image-expand-btn:active,
+.btn-primary:active:not(:disabled), .empty-upload:active:not(:disabled),
+.tb-btn.upload-btn:active:not(:disabled) {
+  transform: translateY(0) scale(.97) !important;
+  box-shadow: inset 0 2px 4px rgba(180,83,9,.14) !important;
+}
+
+/* 图标按钮：毛玻璃与轻动效 */
+.upload-dialog-close, .preview-remove, .image-lightbox-close, .image-lightbox-nav {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.upload-dialog-close:hover { transform: rotate(90deg); }
+.preview-remove:hover { transform: scale(1.12); }
+.image-lightbox-nav:hover { transform: scale(1.08); }
+
+/* ===== 修复卡片底部按钮溢出：允许换行并收紧尺寸 ===== */
+.card-footer {
+  flex-wrap: wrap !important;
+  padding: 10px 14px !important;
+  gap: 8px !important;
+  container-type: inline-size;
+}
+.footer-links {
+  flex-wrap: wrap !important;
+  justify-content: flex-end;
+  gap: 6px !important;
+  max-width: 100%;
+}
+.card-open-link, .card-edit-btn, .card-move-btn, .card-delete-btn,
+.card-footer a:not(.card-open-link) {
+  padding: 4px 7px !important;
+  font-size: 10.5px !important;
+  gap: 3px !important;
+}
+.card-open-link svg, .card-edit-btn svg, .card-move-btn svg, .card-delete-btn svg {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+@container (max-width: 380px) {
+  .card-footer { padding: 8px 12px !important; }
+  .footer-links { gap: 4px !important; }
+  .card-open-link, .card-edit-btn, .card-move-btn, .card-delete-btn,
+  .card-footer a:not(.card-open-link) {
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+    gap: 2px !important;
+  }
+  .card-open-link svg, .card-edit-btn svg, .card-move-btn svg, .card-delete-btn svg {
+    width: 10px !important;
+    height: 10px !important;
+  }
+}

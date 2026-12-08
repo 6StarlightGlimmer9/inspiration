@@ -25,11 +25,12 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const AI_API_URL = process.env.AI_API_URL || 'https://tokenlink.woa.com/openapi/v1/chat/completions';
 const AI_MODEL = process.env.AI_MODEL || 'hy4';
-const AI_API_KEY = process.env.AI_API_KEY;
+const AI_API_KEY = process.env.AI_API_KEY || 'sk-30cc3494ce6c396a550b19bff3cf5f87d3670a27aea77972e47d8d42d7855360';
 const CLOUD_ENDPOINT = process.env.CLOUD_ENDPOINT || 'https://hottop.app-tencent.workbuddy.host';
 const CLOUD_PUBLISHABLE_KEY = process.env.CLOUD_PUBLISHABLE_KEY || 'wbpk_Z6t0ABjvXEgAfpJforjdXD_tp0cDqywusPEaahMJ9iuYARGGNqukE3T';
 const CLOUD_ACCESS_KEY = process.env.CLOUD_ACCESS_KEY || CLOUD_PUBLISHABLE_KEY;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_IMAGE_URL_LENGTH = 500000;
 const WRITE_RATE_LIMIT = Number(process.env.WRITE_RATE_LIMIT) || 10;
 const WRITE_BODY_LIMIT = 12 * 1024 * 1024;
 const AI_RATE_LIMIT = Number(process.env.AI_RATE_LIMIT) || 8;
@@ -38,7 +39,7 @@ const RATE_WINDOW_MS = 60 * 1000;
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -199,10 +200,10 @@ function validHttpUrl(value, maxLength) {
 }
 
 function safeImageUrl(value) {
-  const text = cleanString(value, 500000);
-  if (!text) return '';
+  const text = String(value == null ? '' : value).trim();
+  if (!text || text.length > MAX_IMAGE_URL_LENGTH) return '';
   if (/^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(text)) return text;
-  return validHttpUrl(text, 500000);
+  return validHttpUrl(text, MAX_IMAGE_URL_LENGTH);
 }
 
 function parseJsonArray(value) {
@@ -306,6 +307,9 @@ function validateTopicPayload(payload) {
     if (payload.images.length > 10) return '图片最多 10 张';
     for (const image of payload.images) {
       if (!image || typeof image !== 'object') return '图片数据格式无效';
+      if (String(image.url || '').length > MAX_IMAGE_URL_LENGTH || String(image.thumbUrl || '').length > MAX_IMAGE_URL_LENGTH) {
+        return '图片过大，请压缩后再试';
+      }
       if (!safeImageUrl(image.url)) return '图片地址仅支持 http/https 或 base64 图片';
       if (image.thumbUrl && !safeImageUrl(image.thumbUrl)) return '图片缩略图地址格式无效';
     }
@@ -671,15 +675,18 @@ const EMBEDDED_GLOBAL_NAMES = [
 const ENGAGEMENT_LABELS = {
   view_count: '播放量', views_count: '播放量', play_count: '播放量', plays_count: '播放量',
   viewcount: '播放量', playcount: '播放量', read_count: '阅读量', readcount: '阅读量',
-  like_count: '点赞', likes_count: '点赞', likecount: '点赞', digg_count: '点赞', diggcount: '点赞',
+  like_count: '点赞', likes_count: '点赞', likecount: '点赞', liked_count: '点赞', likedcount: '点赞',
+  digg_count: '点赞', diggcount: '点赞',
   favorite_count: '收藏', favorites_count: '收藏', collect_count: '收藏', collection_count: '收藏',
   favoritecount: '收藏', collectcount: '收藏', collectioncount: '收藏',
+  collected_count: '收藏', collectedcount: '收藏',
   share_count: '分享', shares_count: '分享', sharecount: '分享',
   forward_count: '转发', forwardcount: '转发',
   comment_count: '评论', comments_count: '评论', reply_count: '评论', commentcount: '评论', replycount: '评论',
   danmaku_count: '弹幕', danmakucount: '弹幕',
 };
-const COUNT_KEY_PATTERN = /^(view_count|views_count|play_count|plays_count|viewCount|playCount|read_count|readCount|like_count|likes_count|likeCount|digg_count|diggCount|favorite_count|favorites_count|collect_count|collection_count|favoriteCount|collectCount|share_count|shares_count|shareCount|forward_count|forwardCount|comment_count|comments_count|reply_count|commentCount|replyCount|danmaku_count|danmakuCount)$/i;
+const EXCLUDED_ENGAGEMENT_KEYS = new Set(['likeviewcount']);
+const COUNT_KEY_PATTERN = /^(view_count|views_count|play_count|plays_count|viewCount|playCount|read_count|readCount|like_count|likes_count|liked_count|likeCount|likedCount|digg_count|diggCount|favorite_count|favorites_count|collect_count|collection_count|collected_count|favoriteCount|collectCount|collectedCount|share_count|shares_count|shareCount|forward_count|forwardCount|comment_count|comments_count|reply_count|commentCount|replyCount|danmaku_count|danmakuCount)$/i;
 const TITLE_KEY_PATTERN = /^(title|headline|share_title|shareTitle|video_title|videoTitle|note_title|noteTitle)$/i;
 const DESC_KEY_PATTERN = /^(desc|description|caption|content|share_desc|shareDesc)$/i;
 const AUTHOR_KEY_PATTERN = /^(nickname|nickName|author|authorName|author_name|userName|user_name|accountName|creatorName|name)$/i;
@@ -871,6 +878,7 @@ function collectEmbeddedFacts(objects) {
   }
 
   function addEngagement(key, value, path) {
+    if (EXCLUDED_ENGAGEMENT_KEYS.has(String(key).toLowerCase())) return;
     const score = pathScore(path);
     if (score < 0) return;
     const text = String(value == null ? '' : value).trim().slice(0, 30);
@@ -948,10 +956,11 @@ function extractEngagement(html) {
     found.push(line);
   }
 
-  const jsonPattern = /["']?(view_count|views_count|play_count|plays_count|viewCount|playCount|read_count|readCount|like_count|likes_count|likeCount|digg_count|diggCount|favorite_count|favorites_count|collect_count|collection_count|favoriteCount|collectCount|share_count|shares_count|shareCount|forward_count|forwardCount|comment_count|comments_count|reply_count|commentCount|replyCount|danmaku_count|danmakuCount)["']?\s*[:：]\s*"?(\d{1,15}(?:\.\d+)?[万亿wqWQ]?)"?(?![A-Za-z0-9_])/gi;
+  const jsonPattern = /(?<![A-Za-z0-9_])["']?(view_count|views_count|play_count|plays_count|viewCount|playCount|read_count|readCount|like_count|likes_count|liked_count|likeCount|likedCount|digg_count|diggCount|favorite_count|favorites_count|collect_count|collection_count|collected_count|favoriteCount|collectCount|collectedCount|share_count|shares_count|shareCount|forward_count|forwardCount|comment_count|comments_count|reply_count|commentCount|replyCount|danmaku_count|danmakuCount)["']?(?![A-Za-z0-9_])\s*[:：]\s*"?((?:\d{1,3}(?:,\d{3})+|\d{1,15})(?:\.\d+)?[万亿wqWQ]?)"?(?![A-Za-z0-9_])/gi;
   let match;
   while ((match = jsonPattern.exec(raw)) !== null && found.length < 12) {
     const key = match[1].toLowerCase();
+    if (EXCLUDED_ENGAGEMENT_KEYS.has(key)) continue;
     add(ENGAGEMENT_LABELS[key] || match[1], match[2]);
   }
 
@@ -960,7 +969,7 @@ function extractEngagement(html) {
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
       .replace(/<[^>]+>/g, ' ')
   ).replace(/\s+/g, ' ');
-  const cnPattern = /(播放量|播放|观看量|点赞|收藏|分享|评论|弹幕)\s*[:：]?\s*(\d+(?:\.\d+)?[万亿wqWQ]|\d{2,})/g;
+  const cnPattern = /(播放量|播放|观看量|点赞|收藏|分享|评论|弹幕)\s*[:：]?\s*((?:\d{1,3}(?:,\d{3})+|\d{2,})(?:\.\d+)?[万亿wqWQ]?)/g;
   while ((match = cnPattern.exec(text)) !== null && found.length < 12) {
     add(match[1], match[2]);
   }
@@ -1007,6 +1016,38 @@ function extractLinkContext(html) {
   if (keywords && hasContent) lines.push('页面关键词：' + cleanText(keywords, 300));
   if (engagement.length) lines.push('页面可见互动数据：' + engagement.join('；'));
   return lines.join('\n').slice(0, 3000);
+}
+
+function estimateXiaohongshuHeat(context) {
+  const line = String(context || '')
+    .split('\n')
+    .find((item) => item.startsWith('页面可见互动数据：'));
+  if (!line || /播放量|观看量|阅读量/.test(line)) return '';
+
+  function parseCount(label) {
+    const match = line.match(new RegExp(label + '[:：]\\s*(\\d[\\d,]*(?:\\.\\d+)?[万亿wqWQ]?)'));
+    if (!match) return 0;
+    const value = match[1];
+    const numeric = Number(value.replace(/,/g, '').replace(/[万亿wqWQ]/g, ''));
+    if (!Number.isFinite(numeric)) return 0;
+    const unit = value.slice(-1);
+    if (unit === '万' || unit === 'w' || unit === 'W') return numeric * 10000;
+    if (unit === '亿') return numeric * 100000000;
+    if (unit === 'q' || unit === 'Q') return numeric * 1000;
+    return numeric;
+  }
+
+  const likes = parseCount('点赞');
+  const collects = parseCount('收藏');
+  const comments = parseCount('评论');
+  const shares = parseCount('分享');
+  if (!likes && !collects && !comments && !shares) return '';
+
+  const score = likes * 16 + collects * 30 + comments * 50 + shares * 60;
+  if (!Number.isFinite(score) || score <= 0) return '';
+  const rounded = Math.round(score / 1000) / 10;
+  const heat = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return '参考热度估算：' + heat + 'w';
 }
 
 function getPlatform(hostname) {
@@ -1170,6 +1211,11 @@ async function handleLinkContext(req, res, url) {
       }
     }
 
+    if (getPlatform(parsed.hostname) === 'xiaohongshu') {
+      const estimate = estimateXiaohongshuHeat(context);
+      if (estimate) context += '\n' + estimate;
+    }
+
     return sendJson(res, 200, {
       fetched: Boolean(context),
       context,
@@ -1206,6 +1252,7 @@ const server = http.createServer(async (req, res) => {
       cloudEndpoint: CLOUD_ENDPOINT,
       publishableKey: CLOUD_PUBLISHABLE_KEY,
       allowedImageTypes: ALLOWED_IMAGE_TYPES,
+      maxImageUrlLength: MAX_IMAGE_URL_LENGTH,
     }) + ';');
   }
 
