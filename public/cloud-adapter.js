@@ -5,7 +5,6 @@
     endpoint: 'https://hottop.app-tencent.workbuddy.host',
     oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
     publishableKey: 'wbpk_Z6t0ABjvXEgAfpJforjdXD_tp0cDqywusPEaahMJ9iuYARGGNqukE3T',
-    publishableKey: 'wbpk_Z6t0ABjvXEgAfpJforjdXD_tp0cDqywusPEaahMJ9iuYARGGNqukE3T',
   };
 
   var TABLE = 'hotspot_topics';
