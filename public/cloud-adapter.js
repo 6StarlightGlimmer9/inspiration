@@ -1,14 +1,10 @@
-/* 和平精英 · 热点话题分析 —— 云服务适配器
- * 使用 WorkBuddy Cloud SDK 直连云数据库；AI 由本服务 /api/ai 服务端代理。
- * publicConfig 来自云服务激活结果；publishableKey 本身无权限，服务端强制 Origin 匹配。
- */
 (function () {
   'use strict';
 
   var CFG = {
-    endpoint: 'https://peacekeeper-hotspots.app-tencent.workbuddy.host',
+    endpoint: 'https://hottop.app-tencent.workbuddy.host',
     oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
-    publishableKey: 'wbpk_j24ibIZXfDkUMd5XJGg2P2_D9C542LA7rpPiiVXkY774RgH7AfGknU7',
+    publishableKey: 'wbpk_Z6t0ABjvXEgAfpJforjdXD_tp0cDqywusPEaahMJ9iuYARGGNqukE3T',
   };
 
   var TABLE = 'hotspot_topics';

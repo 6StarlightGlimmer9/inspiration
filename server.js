@@ -210,6 +210,39 @@ async function handleAi(req, res) {
   }
 }
 
+const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const REDIRECT_CODES = [301, 302, 303, 307, 308];
+const GENERIC_PAGE_PATTERNS = [
+  /^(短视频-快手|快手|抖音|小红书|笔记|视频号助手|微信视频号)$/i,
+  /在抖音记录美好生活|于\d{8}发布在抖音|已经收获了\d+个喜欢，来抖音/i,
+  /快手是一款国民级短视频App/i,
+  /抖音短视频\s*[,，]?\s*抖音官网/i,
+  /搜索小红书|小红书搜索|发现你身边的美好生活|你的生活兴趣社区|你访问的页面不见了|在小红书，分享照片和视频|小红书购物笔记|记录生活故事|快手主页/i,
+  /非法请求|访问验证|安全验证|登录后查看|当前笔记暂时无法浏览|页面暂时无法访问|请在电脑上前往/i,
+];
+const EMBEDDED_GLOBAL_NAMES = [
+  '_ROUTER_DATA', 'RENDER_DATA', '__NEXT_DATA__', '__INITIAL_STATE__',
+  '__APOLLO_STATE__', '__NUXT__', 'SSR_DATA', 'INIT_STATE', 'INITIAL_STATE', 'initialState',
+];
+const ENGAGEMENT_LABELS = {
+  view_count: '播放量', views_count: '播放量', play_count: '播放量', plays_count: '播放量',
+  viewcount: '播放量', playcount: '播放量', read_count: '阅读量', readcount: '阅读量',
+  like_count: '点赞', likes_count: '点赞', likecount: '点赞', digg_count: '点赞', diggcount: '点赞',
+  favorite_count: '收藏', favorites_count: '收藏', collect_count: '收藏', collection_count: '收藏',
+  favoritecount: '收藏', collectcount: '收藏', collectioncount: '收藏',
+  share_count: '分享', shares_count: '分享', sharecount: '分享',
+  forward_count: '转发', forwardcount: '转发',
+  comment_count: '评论', comments_count: '评论', reply_count: '评论', commentcount: '评论', replycount: '评论',
+  danmaku_count: '弹幕', danmakucount: '弹幕',
+};
+const COUNT_KEY_PATTERN = /^(view_count|views_count|play_count|plays_count|viewCount|playCount|read_count|readCount|like_count|likes_count|likeCount|digg_count|diggCount|favorite_count|favorites_count|collect_count|collection_count|favoriteCount|collectCount|share_count|shares_count|shareCount|forward_count|forwardCount|comment_count|comments_count|reply_count|commentCount|replyCount|danmaku_count|danmakuCount)$/i;
+const TITLE_KEY_PATTERN = /^(title|headline|share_title|shareTitle|video_title|videoTitle|note_title|noteTitle)$/i;
+const DESC_KEY_PATTERN = /^(desc|description|caption|content|share_desc|shareDesc)$/i;
+const AUTHOR_KEY_PATTERN = /^(nickname|nickName|author|authorName|author_name|userName|user_name|accountName|creatorName|name)$/i;
+const DATE_KEY_PATTERN = /^(publishTime|publish_time|createTime|create_time|uploadDate|datePublished|time)$/i;
+const KEYWORD_KEY_PATTERN = /^(tags|keywords|topic|topics)$/i;
+
 function decodeEntities(text) {
   return String(text || '')
     .replace(/&nbsp;/gi, ' ')
@@ -222,44 +255,30 @@ function decodeEntities(text) {
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
 }
 
-function extractEngagement(html) {
-  const raw = String(html || '');
-  const found = [];
-  const seen = new Set();
-  const labels = {
-    view: '播放量', views: '播放量', play: '播放量', plays: '播放量',
-    like: '点赞', likes: '点赞', favorite: '收藏', favorites: '收藏', collect: '收藏',
-    share: '分享', shares: '分享', comment: '评论', comments: '评论', reply: '评论', danmaku: '弹幕',
-  };
-  function add(label, value) {
-    const v = String(value == null ? '' : value).trim();
-    if (!v) return;
-    const key = label + '：' + v;
-    if (seen.has(key)) return;
-    seen.add(key);
-    found.push(key);
-  }
-
-  const jsonPattern = /["']?(view|views|play|plays|like|likes|favorite|favorites|collect|share|shares|comment|comments|reply|danmaku)["']?\s*[:：]\s*(\d{1,15})/gi;
-  let match;
-  while ((match = jsonPattern.exec(raw)) !== null && found.length < 12) {
-    add(labels[match[1].toLowerCase()] || match[1], match[2]);
-  }
-
-  const text = decodeEntities(
-    raw.replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<[^>]+>/g, ' ')
-  ).replace(/\s+/g, ' ');
-  const cnPattern = /(播放量|播放|观看量|点赞|收藏|分享|评论|弹幕)\s*[:：]?\s*(\d+(?:\.\d+)?[万亿]?)/g;
-  while ((match = cnPattern.exec(text)) !== null && found.length < 12) {
-    add(match[1], match[2]);
-  }
-  return found.slice(0, 8);
+function cleanText(value, maxLength) {
+  return decodeEntities(value).replace(/\s+/g, ' ').trim().slice(0, maxLength || 300);
 }
 
-function extractLinkContext(html) {
-  const raw = String(html || '').slice(0, 2000000);
+function normalizeDate(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (/^\d{10}$/.test(text)) {
+    const date = new Date(Number(text) * 1000);
+    if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+  }
+  if (/^\d{13}$/.test(text)) {
+    const date = new Date(Number(text));
+    if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+  }
+  return text.slice(0, 80);
+}
+
+function isGenericText(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!text) return true;
+  return GENERIC_PAGE_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+function parseMetaTags(raw) {
   const metas = {};
   const metaTagRegex = /<meta\s+([^>]+)>/gi;
   let tagMatch;
@@ -270,21 +289,291 @@ function extractLinkContext(html) {
     while ((attrMatch = attrRegex.exec(tagMatch[1])) !== null) {
       attrs[attrMatch[1].toLowerCase()] = attrMatch[2] || attrMatch[3] || attrMatch[4] || '';
     }
-    const key = String(attrs.property || attrs.name || '').toLowerCase();
+    const key = String(attrs.property || attrs.name || attrs.itemprop || '').toLowerCase();
     if (key && attrs.content) metas[key] = decodeEntities(attrs.content);
   }
+  return metas;
+}
 
+function parseMaybeJson(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  const normalized = text
+    .replace(/:\s*undefined/g, ':null')
+    .replace(/,\s*undefined/g, ',null')
+    .replace(/\bNaN\b/g, 'null');
+  for (const candidate of [text, normalized]) {
+    try {
+      return JSON.parse(candidate);
+    } catch (error) {
+      let decoded = candidate;
+      try {
+        decoded = decodeURIComponent(candidate);
+      } catch (decodeError) {
+        decoded = candidate;
+      }
+      if (decoded !== candidate) {
+        try {
+          return JSON.parse(decoded);
+        } catch (decodeParseError) {
+          // 继续尝试下一种清洗结果
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function findJsonToken(text, startAt) {
+  let start = -1;
+  for (let i = startAt; i < text.length; i += 1) {
+    if (text[i] === '{' || text[i] === '[') {
+      start = i;
+      break;
+    }
+  }
+  if (start < 0) return '';
+
+  const stack = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === '{' || ch === '[') {
+      stack.push(ch);
+    } else if (ch === '}' || ch === ']') {
+      const expected = ch === '}' ? '{' : '[';
+      if (stack[stack.length - 1] !== expected) break;
+      stack.pop();
+      if (!stack.length) return text.slice(start, i + 1);
+    }
+  }
+  return '';
+}
+
+function extractEmbeddedObjects(raw) {
+  const objects = [];
+  const scriptRegex = /<script([^>]*)>([\s\S]*?)<\/script>/gi;
+  let scriptMatch;
+  while ((scriptMatch = scriptRegex.exec(raw)) !== null) {
+    const attrs = String(scriptMatch[1] || '');
+    const body = String(scriptMatch[2] || '').trim();
+    if (!body) continue;
+    if (attrs.includes('application/ld+json') || attrs.includes('__NEXT_DATA__')
+      || attrs.includes('__NUXT__') || attrs.includes('__INITIAL_STATE__')) {
+      const parsed = parseMaybeJson(body);
+      if (parsed) objects.push(parsed);
+    }
+  }
+
+  for (const name of EMBEDDED_GLOBAL_NAMES) {
+    const patterns = ['window.' + name + ' =', name + ' =', 'window.' + name + '=', name + '='];
+    for (const pattern of patterns) {
+      let from = 0;
+      while (from < raw.length) {
+        const index = raw.indexOf(pattern, from);
+        if (index < 0) break;
+        from = index + pattern.length;
+        const token = findJsonToken(raw, from);
+        if (!token) continue;
+        const parsed = parseMaybeJson(token);
+        if (parsed) objects.push(parsed);
+      }
+    }
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    const parsed = parseMaybeJson(trimmed);
+    if (parsed) objects.push(parsed);
+  }
+  return objects;
+}
+
+function pathScore(path) {
+  let score = 0;
+  if (/note|video|aweme|feed|photo|item|detail|work|card|author/i.test(path)) score += 4;
+  if (/hotlist|config|setting|manifest|route|banner|advert|login|abParams|userPageWidgets|kconf/i.test(path)) score -= 6;
+  return score;
+}
+
+function collectEmbeddedFacts(objects) {
+  const titles = [];
+  const descriptions = [];
+  const authors = [];
+  const dates = [];
+  const keywords = [];
+  const engagements = [];
+  const engagementSeen = new Set();
+  const visited = new WeakSet();
+  let nodes = 0;
+
+  function addText(list, value, path, minLength) {
+    if (typeof value !== 'string') return;
+    const score = pathScore(path);
+    if (score < 0) return;
+    const text = cleanText(value, 500);
+    if (text.length < minLength || isGenericText(text)) return;
+    list.push({ text, score });
+  }
+
+  function addEngagement(key, value, path) {
+    const score = pathScore(path);
+    if (score < 0) return;
+    const text = String(value == null ? '' : value).trim().slice(0, 30);
+    if (!text) return;
+    if (/^\d+$/.test(text) && Number(text) < 10) return;
+    const label = ENGAGEMENT_LABELS[key.toLowerCase()] || cleanText(key, 20);
+    const line = label + '：' + text;
+    if (engagementSeen.has(line)) return;
+    engagementSeen.add(line);
+    engagements.push({ text: line, score });
+  }
+
+  function walk(value, path, depth) {
+    if (value == null || depth > 8 || nodes > 20000) return;
+    nodes += 1;
+    if (typeof value === 'string' || typeof value === 'number') return;
+    if (typeof value !== 'object') return;
+    if (visited.has(value)) return;
+    visited.add(value);
+
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, path + '[' + index + ']', depth + 1));
+      return;
+    }
+
+    for (const key of Object.keys(value)) {
+      const item = value[key];
+      const nextPath = path ? path + '.' + key : key;
+      if (typeof item === 'string' || typeof item === 'number') {
+        if (TITLE_KEY_PATTERN.test(key)) addText(titles, item, nextPath, 4);
+        if (DESC_KEY_PATTERN.test(key)) addText(descriptions, item, nextPath, 8);
+        if (AUTHOR_KEY_PATTERN.test(key)) addText(authors, item, nextPath, 2);
+        if (DATE_KEY_PATTERN.test(key)) addText(dates, normalizeDate(item), nextPath, 4);
+        if (KEYWORD_KEY_PATTERN.test(key)) addText(keywords, item, nextPath, 2);
+        if (COUNT_KEY_PATTERN.test(key)) addEngagement(key, item, nextPath);
+      } else if (Array.isArray(item) && KEYWORD_KEY_PATTERN.test(key)) {
+        const words = item.filter((word) => typeof word === 'string').slice(0, 20);
+        if (words.length) addText(keywords, words.join(','), nextPath, 2);
+      } else {
+        walk(item, nextPath, depth + 1);
+      }
+    }
+  }
+
+  objects.forEach((object, index) => walk(object, 'obj' + index, 0));
+
+  function pick(list) {
+    const usable = list.filter((item) => item.score >= 0 && !isGenericText(item.text));
+    if (!usable.length) return '';
+    usable.sort((a, b) => b.score - a.score || b.text.length - a.text.length);
+    return usable[0].text;
+  }
+
+  engagements.sort((a, b) => b.score - a.score);
+  return {
+    title: pick(titles),
+    description: pick(descriptions),
+    author: pick(authors),
+    date: pick(dates),
+    keywords: pick(keywords),
+    engagement: engagements.slice(0, 8).map((item) => item.text),
+  };
+}
+
+function extractEngagement(html) {
+  const raw = String(html || '');
+  const found = [];
+  const seen = new Set();
+  function add(label, value) {
+    const text = String(value == null ? '' : value).trim();
+    if (!text || (/^\d+$/.test(text) && Number(text) < 10)) return;
+    const line = label + '：' + text;
+    if (seen.has(line)) return;
+    seen.add(line);
+    found.push(line);
+  }
+
+  const jsonPattern = /["']?(view_count|views_count|play_count|plays_count|viewCount|playCount|read_count|readCount|like_count|likes_count|likeCount|digg_count|diggCount|favorite_count|favorites_count|collect_count|collection_count|favoriteCount|collectCount|share_count|shares_count|shareCount|forward_count|forwardCount|comment_count|comments_count|reply_count|commentCount|replyCount|danmaku_count|danmakuCount)["']?\s*[:：]\s*"?(\d{1,15}(?:\.\d+)?[万亿wqWQ]?)"?(?![A-Za-z0-9_])/gi;
+  let match;
+  while ((match = jsonPattern.exec(raw)) !== null && found.length < 12) {
+    const key = match[1].toLowerCase();
+    add(ENGAGEMENT_LABELS[key] || match[1], match[2]);
+  }
+
+  const text = decodeEntities(
+    raw.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  ).replace(/\s+/g, ' ');
+  const cnPattern = /(播放量|播放|观看量|点赞|收藏|分享|评论|弹幕)\s*[:：]?\s*(\d+(?:\.\d+)?[万亿wqWQ]|\d{2,})/g;
+  while ((match = cnPattern.exec(text)) !== null && found.length < 12) {
+    add(match[1], match[2]);
+  }
+  return found.slice(0, 8);
+}
+
+function extractLinkContext(html) {
+  const raw = String(html || '').slice(0, 2000000);
+  const metas = parseMetaTags(raw);
+  const embedded = collectEmbeddedFacts(extractEmbeddedObjects(raw));
   const titleTag = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = metas['og:title'] || metas['twitter:title'] || metas.title || (titleTag ? decodeEntities(titleTag[1]) : '');
-  const description = metas['og:description'] || metas['twitter:description'] || metas.description || '';
-  const keywords = metas.keywords || '';
-  const engagement = extractEngagement(raw);
+
+  let title = metas['og:title'] || metas['twitter:title'] || metas.title || '';
+  if (isGenericText(title)) title = embedded.title;
+  if (!title && titleTag) title = cleanText(titleTag[1], 300);
+  if (isGenericText(title)) title = '';
+
+  let description = metas['og:description'] || metas['twitter:description'] || metas.description || '';
+  if (isGenericText(description)) description = embedded.description;
+  if (isGenericText(description)) description = '';
+
+  let author = isGenericText(embedded.author) ? '' : embedded.author;
+  const authorInDescription = description.match(/视频作者\s*[:：]?\s*([^,，。;\n]+)/);
+  if (authorInDescription) author = cleanText(authorInDescription[1], 100);
+  const date = embedded.date || '';
+  const keywords = metas.keywords || embedded.keywords || '';
+  const engagementSeen = new Set();
+  const engagement = [];
+  const contentDetected = Boolean(title || description || date || embedded.engagement.length);
+  const engagementSources = embedded.engagement.concat(contentDetected ? extractEngagement(raw) : []);
+  for (const item of engagementSources) {
+    if (!item || engagementSeen.has(item)) continue;
+    engagementSeen.add(item);
+    engagement.push(item);
+    if (engagement.length >= 8) break;
+  }
+  const hasContent = Boolean(title || description || date || engagement.length);
+  if (!hasContent) author = '';
   const lines = [];
-  if (title) lines.push('页面标题：' + title.slice(0, 300));
-  if (description) lines.push('页面描述：' + description.slice(0, 1000));
-  if (keywords) lines.push('页面关键词：' + keywords.slice(0, 300));
+  if (title) lines.push('页面标题：' + cleanText(title, 300));
+  if (description) lines.push('页面描述：' + cleanText(description, 1000));
+  if (author) lines.push('页面作者：' + cleanText(author, 100));
+  if (date) lines.push('发布时间：' + cleanText(date, 80));
+  if (keywords && hasContent) lines.push('页面关键词：' + cleanText(keywords, 300));
   if (engagement.length) lines.push('页面可见互动数据：' + engagement.join('；'));
   return lines.join('\n').slice(0, 3000);
+}
+
+function getPlatform(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  if (host === 'bilibili.com' || host.endsWith('.bilibili.com') || host === 'b23.tv') return 'bilibili';
+  if (host === 'douyin.com' || host.endsWith('.douyin.com') || host.endsWith('.iesdouyin.com')) return 'douyin';
+  if (host === 'kuaishou.com' || host.endsWith('.kuaishou.com')) return 'kuaishou';
+  if (host === 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com') || host === 'xhslink.com' || host.endsWith('.xhslink.com') || host === 'rednote.com') return 'xiaohongshu';
+  if (host === 'weixin.qq.com' || host.endsWith('.weixin.qq.com')) return 'wechat';
+  return '';
 }
 
 function isBlockedHost(hostname) {
@@ -296,6 +585,96 @@ function isBlockedHost(hostname) {
   if (/^169\.254\./.test(host)) return true;
   const private172 = host.match(/^172\.(\d+)\./);
   return Boolean(private172 && Number(private172[1]) >= 16 && Number(private172[1]) <= 31);
+}
+
+function buildUrlCandidates(original, finalHref) {
+  const candidates = [];
+  const seen = new Set();
+  function add(href, userAgent) {
+    if (!href) return;
+    try {
+      const parsed = new URL(href);
+      if (!['http:', 'https:'].includes(parsed.protocol) || isBlockedHost(parsed.hostname)) return;
+      const key = userAgent + '|' + parsed.href;
+      if (seen.has(key)) return;
+      seen.add(key);
+      candidates.push({ url: parsed.href, userAgent });
+    } catch (error) {
+      // 忽略无效候选地址
+    }
+  }
+
+  add(original.href, DESKTOP_UA);
+  add(original.href, MOBILE_UA);
+
+  let final = original;
+  if (finalHref && finalHref !== original.href) {
+    try {
+      final = new URL(finalHref);
+      add(final.href, DESKTOP_UA);
+      add(final.href, MOBILE_UA);
+    } catch (error) {
+      final = original;
+    }
+  }
+
+  const platform = getPlatform(final.hostname);
+  const idMatch = final.pathname.match(/\/(?:video|short-video|explore|discovery\/item)\/([A-Za-z0-9_-]+)/);
+  const id = idMatch ? idMatch[1] : '';
+  if (platform === 'douyin' && /^\d+$/.test(id)) {
+    const shareUrl = 'https://www.iesdouyin.com/share/video/' + id + '/';
+    add(shareUrl, MOBILE_UA);
+    add(shareUrl, DESKTOP_UA);
+  }
+  if (platform === 'kuaishou' && id) {
+    add('https://v.m.chenzhongtech.com/fw/photo/' + id, MOBILE_UA);
+    add('https://www.kuaishou.com/short-video/' + id + final.search, DESKTOP_UA);
+    add('https://www.kuaishou.com/short-video/' + id + final.search, MOBILE_UA);
+  }
+  if (platform === 'xiaohongshu' && id) {
+    add('https://www.xiaohongshu.com/explore/' + id + final.search, DESKTOP_UA);
+    add('https://www.xiaohongshu.com/explore/' + id + final.search, MOBILE_UA);
+    add('https://www.xiaohongshu.com/discovery/item/' + id + final.search, MOBILE_UA);
+  }
+  if (platform === 'bilibili' && id) {
+    add('https://m.bilibili.com/video/' + id, MOBILE_UA);
+  }
+  return candidates;
+}
+
+async function fetchPage(href, userAgent, signal) {
+  let current = href;
+  for (let hop = 0; hop < 5; hop += 1) {
+    const response = await fetch(current, {
+      headers: {
+        'User-Agent': userAgent,
+        Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        'Cache-Control': 'no-cache',
+      },
+      redirect: 'manual',
+      signal,
+    });
+    if (REDIRECT_CODES.includes(response.status)) {
+      const location = response.headers.get('location');
+      await response.arrayBuffer().catch(() => {});
+      if (!location) throw new Error('跳转地址缺失');
+      const next = new URL(location, current);
+      if (!['http:', 'https:'].includes(next.protocol) || isBlockedHost(next.hostname)) {
+        throw new Error('跳转到不允许的地址');
+      }
+      current = next.href;
+      continue;
+    }
+    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (!/(text\/html|application\/xhtml\+xml|application\/json|text\/plain)/i.test(contentType)) {
+      throw new Error('目标页面不是可读取的文本');
+    }
+    const text = await response.text();
+    return { text, finalUrl: current, contentType };
+  }
+  throw new Error('跳转次数过多');
 }
 
 async function handleLinkContext(req, res, url) {
@@ -311,25 +690,43 @@ async function handleLinkContext(req, res, url) {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let context = '';
+  let finalHref = parsed.href;
   try {
-    const response = await fetch(parsed.href, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml',
-      },
-      redirect: 'follow',
-      signal: controller.signal,
-    });
-    const contentType = String(response.headers.get('content-type') || '');
-    if (!response.ok || !contentType.includes('text/html')) {
-      return sendJson(res, 200, { fetched: false, error: '目标页面不是可读取的 HTML' });
+    try {
+      const first = await fetchPage(parsed.href, DESKTOP_UA, controller.signal);
+      finalHref = first.finalUrl;
+      context = extractLinkContext(first.text);
+    } catch (error) {
+      // 首个地址失败时仍然尝试平台候选地址
     }
-    const html = await response.text();
-    const context = extractLinkContext(html);
-    return sendJson(res, 200, { fetched: Boolean(context), context });
+
+    const tried = new Set([DESKTOP_UA + '|' + parsed.href]);
+    for (const candidate of buildUrlCandidates(parsed, finalHref)) {
+      if (controller.signal.aborted) break;
+      const key = candidate.userAgent + '|' + candidate.url;
+      if (tried.has(key)) continue;
+      tried.add(key);
+      try {
+        const page = await fetchPage(candidate.url, candidate.userAgent, controller.signal);
+        const candidateContext = extractLinkContext(page.text);
+        if (candidateContext) {
+          context = candidateContext;
+          break;
+        }
+      } catch (error) {
+        // 单个候选地址失败不影响其他候选
+      }
+    }
+
+    return sendJson(res, 200, {
+      fetched: Boolean(context),
+      context,
+      error: context ? undefined : '页面未提供可读取的视频信息，可能需要登录或平台限制',
+    });
   } catch (error) {
-    return sendJson(res, 200, { fetched: false, error: '无法读取目标页面' });
+    return sendJson(res, 200, { fetched: false, context: '', error: '无法读取目标页面' });
   } finally {
     clearTimeout(timeout);
   }

@@ -95,7 +95,7 @@ AI_API_KEY=你的密钥 AI_MODEL=hy4 npm start
 
 ### `GET /api/link-context?url=公开链接`
 
-服务端读取公开页面的标题、描述、关键词，以及可见的播放、点赞、收藏、分享、评论、弹幕等数据，作为“页面可见信息”传给 AI。私有地址和本地地址会被拒绝。互动数据是否可得取决于目标页面是否在 HTML 中公开这些信息。
+服务端会跟随短链跳转，并针对 B站、抖音、快手、小红书和微信视频号尝试桌面页、移动页或分享页，读取公开页面的标题、描述、关键词，以及可见的播放、点赞、收藏、分享、评论、弹幕等数据，作为“页面可见信息”传给 AI。解析时会过滤站点通用文案；若页面需要登录、已失效或未公开内容数据，则返回 `fetched: false`，AI 只会做谨慎草案，不会编造互动数据。私有地址和本地地址会被拒绝。
 
 ## WorkBuddy 云数据库
 
@@ -121,28 +121,48 @@ AI_API_KEY=你的密钥 AI_MODEL=hy4 npm start
 
 ## 线上部署（WorkBuddy）
 
-本站已通过 WorkBuddy「发布应用」部署为单端口 HTTP 服务，分享链接：
+本站通过 WorkBuddy「发布应用」部署为单端口 HTTP 服务（Node.js，`server.js` 监听 `PORT`）。
+
+### 当前生效部署（2026-12-08 重建）
+
+- 部署目录：`D:/glimhan/hottop`（含 `server.js`、`package.json`、`public/`）。
+- 应用 ID：`wbapp_Z6t0ABjvXEgAfpJforjdXD`（本次从新目录发布时生成）。
+- 分享链接（当前域名）：
 
 ```
-https://peacekeeper-hotspots-39787.app-tencent.workbuddy.host/?sharecode=MU6AY6CZZW
+https://hottop.app-tencent.workbuddy.host/?sharecode=CBGP2NH6UP
 ```
+
+> 域名说明：2026-12-08 曾短暂使用 `peacekeeper-hotspots-31821.app-tencent.workbuddy.host`，该沙盒实例停止后重新部署，域名变为 `hottop.app-tencent.workbuddy.host`。`sharecode` 不变。请以本链接为准。
 
 可在「设置—数据管理—应用」中管理该应用。
 
-### 云环境说明
+### 为什么换了目录和新链接
 
-- 应用 ID：`wbapp_MzfwC49EAreX2a6fubF1Fw`。发布与云服务必须使用同一个应用 ID，域名与云服务的 Origin 是精确匹配的，换成新应用会导致云服务鉴权失败。
-- 云服务已开通，数据面 endpoint 为 `https://peacekeeper-hotspots-39787.app-tencent.workbuddy.host`，publishableKey 写在 `public/cloud-adapter.js` 的 `CFG` 中（前端公钥，本身无权限）。
-- 数据表 `public.hotspot_topics` 已建好，字段与 `topicToRow()` 一一对应，并开启 RLS。因本站是无需登录的公开共创库，`anon` 与 `authenticated` 角色均授予 `SELECT / INSERT / UPDATE / DELETE` 四条宽松策略（策略名 `hotspot_read_all` / `hotspot_insert_all` / `hotspot_update_all` / `hotspot_delete_all`）。
-- 旧应用被删除后，其云数据库数据无法自动迁移到新应用；如需恢复历史热点，请用旧的「导出全量」ZIP 备份导入。
+原先的主应用 `wbapp_j24ibIZXfDkUMd5XJGg2P2`（对应目录 `D:/glimhan/inspiration`）被删除后，发布工具把该目录锁定到已删除的应用，无法再原地发布。目录与应用、分享链接的映射由服务端按目录路径记录，删除本地 `.genie` / `applications.yaml` 记录文件也无法解除（实际这些文件在当前目录本就不存在）。因此按官方恢复流程，把源码复制到新目录 `D:/glimhan/hottop` 后重新发布——**换目录必然生成新应用和新分享链接**，旧的 `13944` 链接无法沿用。
+
+`D:/glimhan/inspiration` 现仅作源码备份，不要从该目录发布（会失败）。
+
+### 云服务（2026-12-08 已重新激活）
+
+新应用 `wbapp_Z6t0ABjvXEgAfpJforjdXD` 的云服务已激活并接入，站点可真正读写云数据库（不再走内置演示数据）：
+
+- `public/cloud-adapter.js` 的 `CFG` 已填入本应用的 `endpoint`（`https://hottop.app-tencent.workbuddy.host`）、`oauthRelayBaseUrl` 与 `publishableKey`（前端公钥，本身无权限，服务端强制 Origin 精确匹配）。**endpoint 必须随发布域名走；换应用或换域名都必须重新取 `publicConfig` 并更新此处，否则页面能开但数据读写会鉴权失败。**
+- 云数据库 `public.hotspot_topics` 已按 `topicToRow()` 字段建表（17 列：`id` 主键 TEXT，其余为 `topic_name`/`source`/`note_format`/`date`/`heat`/`tags_json`/`recommendation_rating`/`priority_rank`/`priority_reason`/`content_brief`/`adaptation`/`video_url`/`ref_links_json`/`images_json`/`created_at`/`updated_at`），并开启 RLS。
+- 因本站无需登录的公开共创库，`anon` 与 `authenticated` 均授予 `SELECT / INSERT / UPDATE / DELETE`，策略名 `hotspot_read_all` / `hotspot_insert_all` / `hotspot_update_all` / `hotspot_delete_all`（均为 `USING(true)` / `WITH CHECK(true)`）。已通过写入-读取往返验证连通。
+- `index.html` 本地资源引用版本号已升到 `?v=20261208d` 强制绕过缓存（改 JS 后务必再升版本号，否则浏览器/手机会用旧脚本，可能表现为加载异常）。
+- **云 SDK 已改为本站同源托管**：`public/workbuddy-cloud-sdk.js`（71KB，取自 `@tencent-ai/workbuddy-cloud-sdk@dev` 的 IIFE 全局构建），`index.html` 从 `/workbuddy-cloud-sdk.js?v=...` 同步加载。原因是此前同步加载 jsdelivr CDN，国内手机网络下该 CDN 常超时，会阻塞后续所有 JS 导致白屏/一直转圈；同源托管后不再依赖外部 CDN。（analytics 脚本仍是 async 的 jsdelivr 引用，不阻塞渲染，保留。）
+- **旧应用云数据库的数据不会自动迁移**，新库初始为空；如需恢复历史热点，用旧应用的「导出全量」ZIP 导入。
 
 ### 重新部署步骤
 
-1. 把 `public/` 下的改动文件同步到部署目录 `D:/glimhan/peacekeeper-hotspots-new`。
-2. 若改过前端 JS/CSS，给 `index.html` 里的资源引用换一个新的查询版本号（如 `?v=20261208c`），强制浏览器绕过缓存；`server.js` 已把静态资源 `Cache-Control` 设为 `no-cache`，避免旧配置被浏览器缓存导致「改了没生效」。
-3. 用「发布应用」从部署目录重新发布，并指定 `appId = wbapp_MzfwC49EAreX2a6fubF1Fw`，分享链接保持不变。
+1. 在生效目录 `D:/glimhan/hottop` 修改源码（改完可同步回 `D:/glimhan/inspiration` 留档）。
+2. 改过前端 JS/CSS 时，给 `index.html` 里的资源引用换新查询版本号强制绕过缓存；`server.js` 已把静态资源 `Cache-Control` 设为 `no-cache`。
+3. 用「发布应用」从 `D:/glimhan/hottop` 发布；不要从 `D:/glimhan/inspiration` 发布。
 
 ### 常见故障
 
-- **提示「云服务暂不可用，已加载内置演示数据」**：通常是浏览器缓存了旧版 `cloud-adapter.js`（内含已失效的 publishableKey）。换资源版本号并强制刷新（Ctrl+F5）即可。若仍失败，先用 WorkBuddy 云服务的 inspect 确认应用状态，再用管理端 SQL 确认 `hotspot_topics` 表与 RLS 策略存在。
-- **AI 分析报错**：`server.js` 内置了 tokenlink 的默认密钥作为兜底；如需用自己的密钥，配置 `AI_API_KEY` 后重新部署。前端只请求本站 `/api/ai`，不接触密钥。
+- **打开显示「链接已失效」/ 手机电脑都加载不出来**：部署沙盒实例被停止或回收了（长时间无访问后可能发生），不是代码问题。从 `D:/glimhan/hottop` 用同一 `appId` 重新发布即可恢复；注意重新发布后域名可能变化（如从 `peacekeeper-hotspots-31821` 变为 `hottop`），此时须重新取 `publicConfig` 更新 `cloud-adapter.js` 的 `endpoint`，并升资源版本号，再发一次。
+- **手机白屏 / 一直转圈（电脑正常）**：多为外部 CDN 同步脚本在手机网络下超时阻塞。现已把云 SDK 改为同源 `public/workbuddy-cloud-sdk.js`，此问题应从根源消除。若仍出现，确认手机拿到的是最新版本（升资源版本号、清缓存或换无痕窗口）。
+- **手机能开首页但数据加载不出来 / 提示「云服务暂不可用，已加载内置演示数据」**：① 浏览器缓存了旧版 `cloud-adapter.js`（旧的 endpoint 或失效 key），升资源版本号（如 `?v=20261208d`）并强制刷新（手机清缓存或换无痕窗口）；② endpoint 与当前域名不匹配（Origin 精确匹配），重新取 `publicConfig` 更新。若仍失败，用 WorkBuddy 云服务的 inspect 确认应用状态，再用管理端 SQL 确认 `hotspot_topics` 表与 RLS 策略存在。
+- **AI 分析报错**：`server.js` 只从环境变量 `AI_API_KEY` 读取密钥；部署前必须配置该变量，否则 `/api/ai` 会返回未配置提示。前端只请求本站 `/api/ai`，不接触密钥。
