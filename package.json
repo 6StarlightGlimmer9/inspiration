@@ -1,0 +1,12 @@
+{
+  "name": "peacekeeper-hotspots",
+  "version": "1.0.0",
+  "private": true,
+  "description": "和平精英 · 热点话题分析 —— 单端口 HTTP 服务",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

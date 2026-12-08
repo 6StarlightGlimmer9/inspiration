@@ -1,104 +1,120 @@
 # 和平精英 · 热点话题分析
 
-一个面向所有访问者开放的和平精英热点话题共创库。热点全部由人工上传，支持文字、图片和视频链接，无需登录即可发布；上传时可选择来源平台。
+一个面向内容创作者的公开热点共创库：粘贴任意平台的热点视频链接，AI 会读取链接页面信息，产出热点话题、热度估值和内容创作方向，帮助团队为和平精英短视频选题提供灵感。所有热点由访问者手动上传，无需登录。
 
-## 主要功能
+## 核心能力
 
-- 来源平台：上传热点时可选择抖音、快手、小红书、B站或微信视频号，来源随热点一并保存并出现在 CSV 导出中。
-- 公开上传：任何访问者都可以手动新增热点。
-- 删除管理：卡片链接旁可删除单条热点，日期栏可一键删除当天全部热点，操作前会二次确认。
-- AI 分析：粘贴视频链接后，点击「AI 分析视频链接」自动填写整张表单。
-- 图片上传：支持 JPG / PNG / WEBP / GIF，多张上传，单张最大 10 MB；支持点击选择、拖拽和 Ctrl / ⌘ + V 粘贴截图。
-- 自动缩略图：上传时自动生成 WebP 缩略图，首页卡片加载缩略图，点击查看原图。
-- 视频链接：支持填写视频链接并在卡片上直接观看，已取消视频文件上传。
-- 内容展示：按日期分组，支持内容类型筛选、搜索和 CSV 导出。
-- 视觉主题：橙金配色，主页面自适应桌面端与手机端，无需切换页面。
+- **AI 灵感分析**：点击「AI 分析视频链接」后，服务端先抓取页面标题、描述、关键词和可见互动数据，再调用模型。AI 只填写三个字段：热点话题、热度、内容简述/方向拆解；其他字段由用户确认或根据链接本地识别。
+- **通用视频分析**：不限制上传内容必须来自和平精英；AI 只分析视频本身，不负责生成与和平精英的结合方案。
+- **热度估算**：优先根据播放量换算，缺失时综合点赞、收藏、分享、评论等数据估算，输出 `1800w` 这样的具体数字；页面未公开数据时给出保守估值。
+- **方向与拆解**：`contentBrief` 使用「核心创作思路 + 多方向建议」结构，包含 `视频内容`、`亮点拆解`、`可复用点`，并保留本次参考视频链接。
+- **公开共创**：任何访问者都可以上传、编辑、删除热点；来源平台根据链接自动识别。
+- **内容管理**：按日期分组展示，支持内容类型筛选、搜索、日期筛选，以及当天内的上移/下移排序。
+- **五星推荐**：上传或编辑时可设置 1-5 星推荐程度；卡片显示星级，顶部和「五星推荐」标签页统计五星热点，导出中也会带上推荐星级。
+- **完整导出**：「导出全量」生成 JSON 备份，包含热点表所有字段、推荐星级和上传图片的原始 WebP data URL；「导出 CSV」生成表格视图，同样保留图片数据列。日期分组也提供两种导出。
+- **图片支持**：支持多张图片上传、拖拽、粘贴、压缩为 WebP、点击大图预览；编辑热点时可保留、移除或追加图片。
+- **云端存储**：热点数据保存在 WorkBuddy 云数据库 `public.hotspot_topics`，图片随记录以 data URL 存储。
 
-## 技术架构
+## 页面结构
 
-- 前端：静态页面，位于 `public/`。
-- API：Cloudflare Pages Functions，位于 `functions/`。
-- 数据库：Cloudflare D1，保存热点文字、链接，以及图片的 base64 分片数据。
-- 媒体存储：图片与原图缩略图分片写入 D1，不依赖 R2；单文件上限 10 MB。
-- AI：通过服务端代理调用 `hy4` 模型，密钥不暴露到前端。
+- 顶部：站点标题、热点总数、覆盖天数、五星推荐数、抖音/快手/小红书/B站/微信视频号分项统计和最近更新时间。
+- 工具栏：全部/最新/五星推荐切换、关键词搜索、日期筛选、导出全量 JSON、导出 CSV、上传热点。
+- 内容类型：搞笑、整活、攻略、教程、测评、实况、资讯、剧情、剪辑、灵感、其他。
+- 日期分组：每组可导出当日全量 JSON 或 CSV 报告，也可删除当天全部热点。
+- 热点卡片：话题标题、日期、来源与类型标签、热度、方向拆解、参考链接、图片，以及打开链接、编辑、上移/下移、删除操作。
 
-## 目录结构
-
-```text
-├── public/                  # 静态前端
-│   ├── index.html
-│   ├── app.js
-│   ├── data.js              # 静态回退数据，当前为空
-│   ├── style.css
-│   ├── favicon.svg
-│   └── manifest.webmanifest
-├── functions/api/           # Pages Functions
-│   ├── ai.js                # AI 视频链接分析
-│   ├── topics/              # 热点读取与发布
-│   ├── images/              # 图片上传与读取
-│   └── videos/              # 视频上传与读取
-├── migrations/
-│   └── 0001_init.sql        # D1 表结构
-├── media-store.js           # D1 媒体分片存储工具
-├── .dev.vars                # 本地 AI 密钥，已忽略提交
-└── wrangler.toml            # Cloudflare 配置
-```
-
-## 本地开发
-
-需要使用 Wrangler 启动本地开发服务，纯静态预览服务无法提供 API：
+## 本地运行
 
 ```bash
-npx wrangler pages dev public
+npm start
+# 或
+node server.js
 ```
 
-本地 AI 密钥写在 `.dev.vars`：
-
-```text
-AI_API_KEY=你的密钥
-```
-
-该文件已加入 `.gitignore`，不会被提交到仓库。
-
-## 部署到 Cloudflare Pages
-
-1. 确认 `wrangler.toml` 中的 D1 `database_id` 与你的数据库一致。如需新建 D1：
+默认监听 `3000` 端口，访问 `http://localhost:3000`。可通过 `PORT` 覆盖，例如：
 
 ```bash
-npx wrangler d1 create peacekeeper-hotspots
+PORT=3100 node server.js
 ```
 
-2. 应用数据库迁移，会创建 `topics`、`media_files`、`media_chunks` 三张表：
+`server.js` 同时承担静态资源托管、`/api/link-context` 页面信息抓取和 `/api/ai` AI 代理。
+
+## AI 配置
+
+AI 密钥只在服务端使用，不进入浏览器代码。需要在运行环境中配置：
+
+| 变量 | 是否必填 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `AI_API_KEY` | 是 | 无 | tokenlink 接口的 Bearer 密钥 |
+| `AI_API_URL` | 否 | `https://tokenlink.woa.com/openapi/v1/chat/completions` | chat/completions 完整地址 |
+| `AI_MODEL` | 否 | `hy4` | 模型名称 |
+| `PORT` | 否 | `3000` | 服务监听端口 |
+
+PowerShell 示例：
+
+```powershell
+$env:AI_API_KEY = '你的密钥'
+$env:AI_MODEL = 'hy4'
+npm start
+```
+
+Bash 示例：
 
 ```bash
-npx wrangler d1 migrations apply DB --remote
+AI_API_KEY=你的密钥 AI_MODEL=hy4 npm start
 ```
 
-3. 配置线上 AI 密钥。
+注意事项：
 
-```bash
-npx wrangler pages secret put AI_API_KEY --project-name=peacekeeper-hotspots
+- 不要把密钥写进 `public/`、提交到仓库或发给他人；泄露后应及时轮换。
+- 修改环境变量后需要重启服务；在 WorkBuddy 上需要重新部署。
+- 前端只请求本站 `/api/ai`，不会拿到密钥。
+
+## 服务端接口
+
+### `POST /api/ai`
+
+请求体：
+
+```json
+{
+  "system": "系统提示词",
+  "user": "用户提示词"
+}
 ```
 
-4. 部署站点。
+响应体：
 
-```bash
-npx wrangler pages deploy public --project-name=peacekeeper-hotspots
+```json
+{
+  "content": "模型返回的文本"
+}
 ```
 
-## API 接口
+服务端自动附加 `Authorization: Bearer $AI_API_KEY`，并以 `stream: false` 调用上游接口。
 
-- `GET /api/topics`：读取全部热点。
-- `POST /api/topics`：发布新热点，`source` 取值为 `douyin`、`kuaishou`、`xiaohongshu`、`bilibili`、`wechat_channels`。旧数据中的 `hot`、`video` 会兼容映射到 `douyin`。
-- `DELETE /api/topics`：删除热点，JSON 体传 `{ "id": "热点ID" }` 删除单条，或传 `{ "date": "YYYY-MM-DD" }` 删除当天全部；同时清理对应图片。
-- `POST /api/images`：上传图片到 D1，并自动生成缩略图。
-- `GET /api/images/:key`：读取图片或缩略图。
-- `POST /api/videos`：已关闭，返回 410，请改用视频链接。
-- `GET /api/videos/:key`：读取历史视频数据，支持 Range 请求。
-- `POST /api/ai`：根据视频链接分析并生成表单内容。
+### `GET /api/link-context?url=公开链接`
 
-## 说明
+服务端读取公开页面的标题、描述、关键词，以及可见的播放、点赞、收藏、分享、评论、弹幕等数据，作为“页面可见信息”传给 AI。私有地址和本地地址会被拒绝。互动数据是否可得取决于目标页面是否在 HTML 中公开这些信息。
 
-当前站点没有登录和权限控制，任何人都可以上传内容。如果用于公开生产环境，建议后续增加审核、频率限制和内容安全策略。
+## WorkBuddy 云数据库
 
-媒体文件保存在 D1 中，单文件上限 10 MB；图片会自动生成缩略图用于列表展示。视频文件上传已取消，视频链接仍可正常使用。
+适配器位于 `public/cloud-adapter.js`，数据表为 `public.hotspot_topics`。当前功能需要匿名角色具备以下权限：
+
+- `SELECT`：读取热点
+- `INSERT`：发布热点
+- `UPDATE`：编辑热点、当天排序
+- `DELETE`：删除单条或当天全部
+
+如果编辑或上移/下移失败，请先在 WorkBuddy 控制台检查 `UPDATE` 策略。
+
+五星推荐使用 `recommendation_rating`（1-5）字段；历史数据中的 `priority_rank`、`priority_reason` 也会读取并导出。若云端表还没有这些列，请先在 WorkBuddy 控制台补建对应字段。
+
+## 主要文件
+
+- `server.js`：静态托管、页面信息抓取、AI 服务端代理。
+- `public/index.html`：页面结构与上传表单。
+- `public/app.js`：交互逻辑、卡片渲染、筛选、导出、编辑与排序。
+- `public/style.css`：视觉样式与响应式布局。
+- `public/cloud-adapter.js`：WorkBuddy 云数据库适配器，以及 AI 提示词与调用。
+- `public/data.js`：静态回退数据，正式数据来自云数据库。

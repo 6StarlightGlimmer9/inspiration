@@ -7,6 +7,7 @@
 <meta name="description" content="和平精英热点话题分析平台，汇聚玩家手动上传的热点话题、热度趋势、内容方向与创作建议。人人可上传，一站式热点内容共创库。">
 <meta name="keywords" content="和平精英,热点话题,内容分析,热点上传,选题库,创作方向">
 <meta name="theme-color" content="#F5871F">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <meta property="og:type" content="website">
 <meta property="og:title" content="和平精英 · 热点话题分析">
 <meta property="og:description" content="人人可上传的和平精英热点话题共创库，发现热点、分享灵感、沉淀内容方向。">
@@ -36,9 +37,18 @@
     <div class="stat-divider"></div>
     <div class="stat-item"><div class="stat-num" id="sDays">0</div><div class="stat-label">覆盖天数</div></div>
     <div class="stat-divider"></div>
-    <div class="stat-item"><div class="stat-num" id="sPlatforms">0</div><div class="stat-label">覆盖平台</div></div>
+    <div class="stat-item"><div class="stat-num" id="sTop">0</div><div class="stat-label">五星推荐</div></div>
     <div class="stat-divider"></div>
-    <div class="stat-item"><div class="stat-num" id="sTop">0</div><div class="stat-label">TOP 热点</div></div>
+    <div class="stat-item platform-stats">
+      <div class="stat-label">覆盖平台</div>
+      <div class="platform-stat-list">
+        <span class="platform-stat"><b data-platform-count="douyin">0</b> 抖音</span>
+        <span class="platform-stat"><b data-platform-count="kuaishou">0</b> 快手</span>
+        <span class="platform-stat"><b data-platform-count="xiaohongshu">0</b> 小红书</span>
+        <span class="platform-stat"><b data-platform-count="bilibili">0</b> B站</span>
+        <span class="platform-stat"><b data-platform-count="wechat_channels">0</b> 微信视频号</span>
+      </div>
+    </div>
     <div class="stat-item" style="margin-left:auto">
       <div class="stat-num" id="sUpdate" style="font-size:14px;color:var(--text2)">—</div>
       <div class="stat-label">最近更新</div>
@@ -56,9 +66,13 @@
     </div>
     <div class="toolbar-right">
       <select class="date-select" id="dateSelect" aria-label="按日期筛选"><option value="">全部日期</option></select>
-      <button class="tb-btn" id="exportBtn" title="导出当前筛选为 CSV">
+      <button class="tb-btn" id="exportBtn" title="导出当前筛选为完整 JSON 备份（含图片）">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        导出
+        导出全量
+      </button>
+      <button class="tb-btn" id="exportCsvBtn" title="导出当前筛选为 CSV 表格">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出 CSV
       </button>
       <button class="tb-btn upload-btn" id="uploadBtn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -84,7 +98,7 @@
   <div class="empty-state" id="emptyState" style="display:none">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
     <h3>还没有热点</h3>
-    <p>成为上传者，分享你发现的和平精英热点</p>
+    <p>成为上传者，分享你发现的热点话题</p>
     <button class="empty-upload" id="emptyUploadBtn">上传热点</button>
   </div>
 </div>
@@ -110,7 +124,7 @@
       <div class="form-grid">
         <label class="field full">
           <span class="field-label">热点话题 <span class="req">*</span></span>
-          <input class="field-input" name="topicName" id="fTopicName" type="text" maxlength="120" placeholder="输入你发现的和平精英热点话题" required>
+          <input class="field-input" name="topicName" id="fTopicName" type="text" maxlength="120" placeholder="输入你发现的热点话题" required>
           <span class="field-error" data-for="topicName"></span>
         </label>
 
@@ -119,7 +133,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
             AI 分析视频链接
           </button>
-          <span class="ai-hint" id="aiHint">粘贴视频链接后点击 AI，自动分析并填写整张表单</span>
+          <span class="ai-hint" id="aiHint">粘贴视频链接后点击 AI，自动填写热点话题、热度与方向拆解</span>
         </div>
 
         <label class="field full">
@@ -158,26 +172,26 @@
           <input class="field-input" name="heat" id="fHeat" type="text" maxlength="30" placeholder="选填，如 120万">
         </label>
 
-        <label class="field full">
+        <div class="field full">
           <span class="field-label">内容类型（可多选）</span>
           <div class="tag-picker" id="tagPicker"></div>
-        </label>
+        </div>
 
-        <label class="field full">
-          <span class="field-label">推荐星级</span>
+        <div class="field full">
+          <span class="field-label">五星推荐</span>
           <div class="star-picker" id="starPicker">
-            <button type="button" class="star-btn" data-star="1">★</button>
-            <button type="button" class="star-btn" data-star="2">★</button>
-            <button type="button" class="star-btn" data-star="3">★</button>
-            <button type="button" class="star-btn" data-star="4">★</button>
-            <button type="button" class="star-btn" data-star="5">★</button>
+            <button type="button" class="star-btn" data-star="1" aria-label="1 星">★</button>
+            <button type="button" class="star-btn" data-star="2" aria-label="2 星">★</button>
+            <button type="button" class="star-btn" data-star="3" aria-label="3 星">★</button>
+            <button type="button" class="star-btn" data-star="4" aria-label="4 星">★</button>
+            <button type="button" class="star-btn" data-star="5" aria-label="5 星">★</button>
             <span class="star-hint" id="starHint">未设置</span>
           </div>
-        </label>
+        </div>
 
         <label class="field full">
           <span class="field-label">内容简述 / 方向拆解</span>
-          <textarea class="field-input" name="contentBrief" id="fBrief" rows="4" maxlength="2000" placeholder="每行一个方向，例如：&#10;攻略向：新赛季物资刷新点拆解&#10;实机向：更新前后对比"></textarea>
+          <textarea class="field-input" name="contentBrief" id="fBrief" rows="4" maxlength="2000" placeholder="每行一个方向，例如：&#10;方向一：亮点拆解与可借鉴点&#10;方向二：呈现形式与改编思路"></textarea>
         </label>
 
         <label class="field full">
@@ -228,6 +242,8 @@
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script src="/cloud-adapter.js"></script>
 <script src="/data.js"></script>
 <script src="/app.js"></script>
 </body>
